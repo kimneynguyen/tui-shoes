@@ -103,6 +103,11 @@ void startBluetooth() {
   dataChar = svc->createCharacteristic(DATA_UUID,
                BLECharacteristic::PROPERTY_READ | BLECharacteristic::PROPERTY_NOTIFY);
   dataChar->addDescriptor(new BLE2902());
+  // Size the value before the service starts. A characteristic that comes up
+  // empty is easy to leave at the 20-byte default, which cuts off everything
+  // past byte 19. Distance and lift are bytes 4..7 either way.
+  uint8_t blank[sizeof(FootPacket)] = {};
+  dataChar->setValue(blank, sizeof(blank));
   // "L" or "R": the app reads this after connecting, because macOS can list a
   // shoe under an old cached name.
   BLECharacteristic *footChar = svc->createCharacteristic(FOOT_UUID, BLECharacteristic::PROPERTY_READ);
@@ -278,8 +283,15 @@ void fillPacket(uint32_t now) {
   pkt.pose    = pose.pose;
   pkt.air10   = (uint8_t)min(air.lastAirMs / 10, 255);
   pkt.move    = moves.move;
-  pkt.distMm  = (tof.ok && tof.valid) ? tof.mm : 0;
-  pkt.liftMs  = (uint16_t)min(rangeAir.clear ? rangeAir.airFor(now) : (uint32_t)rangeAir.lastAirMs, (uint32_t)60000);
+  // A missed sample used to publish 0 while tofUp stayed set, because the
+  // laser keeps "foot up" across a gap. Send the live reading, or the last
+  // distance that counted, so the number does not drop out from under tofUp.
+  if (tof.ok && tof.valid && tof.mm) pkt.distMm = tof.mm;
+  else if (tof.ok && rangeAir.mm) pkt.distMm = rangeAir.mm;
+  else pkt.distMm = 0;
+  uint32_t lift = rangeAir.clear ? rangeAir.airFor(now) : rangeAir.lastAirMs;
+  if (lift > 60000) lift = 60000;
+  pkt.liftMs = (uint16_t)lift;
   bool onFloor = tof.ok && tof.valid && !rangeAir.clear;
   pkt.flags   = (imu.ok ? FLAG_IMU_OK : 0) | (onFloor ? FLAG_FOOT_DOWN : 0) | FLAG_XIAO_OK |
                 (air.airborne ? FLAG_AIRBORNE : 0) |
