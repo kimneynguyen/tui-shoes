@@ -1,13 +1,13 @@
-// Laser footstep counter for the XIAO shoe (VL53L1X).
-// Packet layout matches xiao_foot/packet.h: 26 bytes, little endian.
-// The first 20 bytes are the original packet. Heel, distance, and lift follow.
+// Live moves for the XIAO shoe: MPU-6050 gyro and VL53L1X distance. No pressure sensors.
+// Packet layout matches xiao_foot/packet.h: 23 bytes, little endian.
 //   0 state u8 | 1 spins u8 | 2 flags u8 | 3 spinPct u8
-//   4 fsr u16 (ball) | 6 steps u16 (pressure counter; never used here)
-//   8 stepMs u16 | 10 pitch i8 | 11 roll i8 | 12 peakG u8 | 13 gyro u8
-//  14 yawRate i16 | 16 event u8 | 17 events u8 | 18 pose u8 | 19 air10 u8
-//  20 heel u16 | 22 distMm u16 | 24 liftMs u16
+//   4 steps u16 | 6 stepMs u16
+//   8 pitch i8 | 9 roll i8 | 10 peakG u8 | 11 gyro u8
+//  12 yawRate i16 | 14 event u8 | 15 events u8 | 16 pose u8 | 17 air10 u8
+//  18 move u8 | 19 distMm u16 | 21 liftMs u16
 // Notify: service 7b1e0001-… / characteristic 7b1e0002-… at 25 Hz.
-// The shoe asks for a 64-byte MTU so the last 6 bytes fit in one notification.
+// The shoe asks for a 64-byte MTU so all 23 bytes fit in one notification.
+// move is MOVE_* from the shoe: 0 still, 1 walking, 2 running, 3 jump, 4 one-foot jump.
 
 export const SERVICE_UUID = '7b1e0001-5d2c-4c3b-9a41-50a1c5717e00';
 export const DATA_UUID = '7b1e0002-5d2c-4c3b-9a41-50a1c5717e00';
@@ -15,42 +15,57 @@ export const FOOT_UUID = '7b1e0003-5d2c-4c3b-9a41-50a1c5717e00';
 
 export const FLAG_TOF_OK = 0x20;
 export const FLAG_TOF_UP = 0x40;
+export const PACKET_BYTES = 23;
+
+export const MOVE_STILL = 0;
+export const MOVE_WALK = 1;
+export const MOVE_RUN = 2;
+export const MOVE_JUMP = 3;
+export const MOVE_ONE = 4;
+
+export const MOVE_LABEL = {
+  [MOVE_STILL]: '',
+  [MOVE_WALK]: 'walking',
+  [MOVE_RUN]: 'running',
+  [MOVE_JUMP]: 'jump',
+  [MOVE_ONE]: 'one-foot jump',
+};
 
 // config.h TOF_CLEAR_MIN_MS: off the floor for less than this is a bump.
 export const MIN_LIFT_MS = 40;
 export const RECENT_LIMIT = 20;
 
 export function decodePacket(view) {
-  if (!view || typeof view.getUint8 !== 'function' || view.byteLength < 20) return null;
-  const complete = view.byteLength >= 26;
+  if (!view || typeof view.getUint8 !== 'function') return null;
+  if (view.byteLength < PACKET_BYTES) return { byteLength: view.byteLength, complete: false };
   return {
     byteLength: view.byteLength,
-    complete,
+    complete: true,
     state: view.getUint8(0),
     spins: view.getUint8(1),
     flags: view.getUint8(2),
     spinPct: view.getUint8(3),
-    fsr: view.getUint16(4, true),
-    steps: view.getUint16(6, true),
-    stepMs: view.getUint16(8, true),
-    pitch: view.getInt8(10),
-    roll: view.getInt8(11),
-    peakG: view.getUint8(12),
-    gyro: view.getUint8(13),
-    yawRate: view.getInt16(14, true),
-    event: view.getUint8(16),
-    events: view.getUint8(17),
-    pose: view.getUint8(18),
-    air10: view.getUint8(19),
-    heel: view.byteLength >= 22 ? view.getUint16(20, true) : null,
-    distMm: complete ? view.getUint16(22, true) : null,
-    liftMs: complete ? view.getUint16(24, true) : null,
+    steps: view.getUint16(4, true),
+    stepMs: view.getUint16(6, true),
+    pitch: view.getInt8(8),
+    roll: view.getInt8(9),
+    peakG: view.getUint8(10),
+    gyro: view.getUint8(11),
+    yawRate: view.getInt16(12, true),
+    event: view.getUint8(14),
+    events: view.getUint8(15),
+    pose: view.getUint8(16),
+    air10: view.getUint8(17),
+    move: view.getUint8(18),
+    distMm: view.getUint16(19, true),
+    liftMs: view.getUint16(21, true),
   };
 }
 
 // A step is the distance leaving the floor and coming back.
 // FLAG_TOF_UP is the shoe's tofUp bit: the firmware learned the floor and
-// the reading is past it. Pressure fields are ignored.
+// the reading is past it. A two-foot jump is a move, not an extra step here;
+// the shoe already leaves those out of its own step count.
 export class LaserSteps {
   constructor() {
     this.count = 0;
@@ -81,11 +96,9 @@ export class LaserSteps {
   }
 }
 
-// Three labeled traces, one time axis, five seconds. Ball and heel use the
-// FSR scale (0..4095). Distance uses millimetres, at least 0..800 so a normal
-// lift is visible, and the scale grows if a reading is farther.
+// One lane per remaining input: VL53L1X distance, and every gyro number in the packet.
+// Five seconds, one shared time axis. Signed lanes keep zero in the middle of their scale.
 const GRAPH_MS = 5000;
-const FSR_SCALE = 4095;
 const DIST_FLOOR = 800;
 
 function createSensorGraph(canvas) {
@@ -96,9 +109,12 @@ function createSensorGraph(canvas) {
     const css = getComputedStyle(document.documentElement);
     const read = (name, fallback) => css.getPropertyValue(name).trim() || fallback;
     return {
-      ball: read('--L', '#3fd0c0'),
-      heel: read('--R', '#f5a54a'),
       dist: read('--accent', '#a58bff'),
+      pitch: read('--L', '#3fd0c0'),
+      roll: read('--R', '#f5a54a'),
+      yaw: read('--ok', '#4cc38a'),
+      gyro: read('--text', '#e9ebf1'),
+      g: '#d6d3ff',
       grid: read('--line', '#2a2f3a'),
       mute: read('--mute', '#8d95a8'),
       plot: read('--plot', '#0a0c10'),
@@ -109,7 +125,7 @@ function createSensorGraph(canvas) {
     const rect = canvas.getBoundingClientRect();
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     const w = Math.max(1, Math.floor(rect.width * dpr));
-    const h = Math.max(1, Math.floor((rect.height || 232) * dpr));
+    const h = Math.max(1, Math.floor((rect.height || 460) * dpr));
     if (canvas.width !== w || canvas.height !== h) {
       canvas.width = w;
       canvas.height = h;
@@ -117,10 +133,17 @@ function createSensorGraph(canvas) {
     return dpr;
   }
 
-  function distScale() {
-    let max = DIST_FLOOR;
-    for (const s of samples) if (s.dist != null && s.dist > max) max = s.dist;
-    return Math.ceil(max / 100) * 100;
+  function span(pick, floorMin, floorMax) {
+    let min = floorMin;
+    let max = floorMax;
+    for (const s of samples) {
+      const v = pick(s);
+      if (v == null || Number.isNaN(v)) continue;
+      if (v < min) min = v;
+      if (v > max) max = v;
+    }
+    if (min === max) max = min + 1;
+    return { min, max };
   }
 
   function draw() {
@@ -134,7 +157,7 @@ function createSensorGraph(canvas) {
     ctx.fillRect(0, 0, w, h);
     if (w < 20 || h < 20) return;
 
-    const labelW = 76 * dpr;
+    const labelW = 92 * dpr;
     const axisH = 18 * dpr;
     const padT = 8 * dpr;
     const padR = 8 * dpr;
@@ -143,9 +166,12 @@ function createSensorGraph(canvas) {
     const plotT = padT;
     const plotB = h - axisH;
     const lanes = [
-      { name: 'Ball', color: c.ball, pick: (s) => s.ball, max: FSR_SCALE },
-      { name: 'Heel', color: c.heel, pick: (s) => s.heel, max: FSR_SCALE },
-      { name: 'Distance', color: c.dist, pick: (s) => s.dist, max: distScale(), unit: ' mm' },
+      { name: 'Distance', color: c.dist, pick: (s) => s.dist, ...span((s) => s.dist, 0, DIST_FLOOR), unit: ' mm', digits: 0 },
+      { name: 'Pitch', color: c.pitch, pick: (s) => s.pitch, ...span((s) => s.pitch, -45, 45), unit: '°', digits: 0 },
+      { name: 'Roll', color: c.roll, pick: (s) => s.roll, ...span((s) => s.roll, -45, 45), unit: '°', digits: 0 },
+      { name: 'Yaw', color: c.yaw, pick: (s) => s.yaw, ...span((s) => s.yaw, -200, 200), unit: ' °/s', digits: 0 },
+      { name: 'Gyro', color: c.gyro, pick: (s) => s.gyro, ...span((s) => s.gyro, 0, 400), unit: ' °/s', digits: 0 },
+      { name: 'Peak g', color: c.g, pick: (s) => s.g, ...span((s) => s.g, 0, 4), unit: ' g', digits: 1 },
     ];
     const gap = 6 * dpr;
     const laneH = (plotB - plotT - gap * (lanes.length - 1)) / lanes.length;
@@ -168,13 +194,14 @@ function createSensorGraph(canvas) {
         const v = lane.pick(samples[n]);
         if (v != null) { last = v; break; }
       }
+      const shown = last == null ? '—' : `${lane.digits ? last.toFixed(lane.digits) : Math.round(last)}${lane.unit}`;
       ctx.textAlign = 'left';
       ctx.fillStyle = lane.color;
       ctx.textBaseline = 'bottom';
       ctx.fillText(lane.name, 8 * dpr, top + laneH / 2 - dpr);
       ctx.fillStyle = c.mute;
       ctx.textBaseline = 'top';
-      ctx.fillText(last == null ? '—' : `${last}${lane.unit || ''}`, 8 * dpr, top + laneH / 2 + dpr);
+      ctx.fillText(shown, 8 * dpr, top + laneH / 2 + dpr);
 
       ctx.save();
       ctx.beginPath();
@@ -191,9 +218,18 @@ function createSensorGraph(canvas) {
       }
       const yOf = (v) => {
         const pad = 5 * dpr;
-        const frac = Math.max(0, Math.min(1, v / lane.max));
-        return (bottom - pad) - frac * (bottom - top - pad * 2);
+        const frac = (v - lane.min) / (lane.max - lane.min);
+        const clamped = Math.max(0, Math.min(1, frac));
+        return (bottom - pad) - clamped * (bottom - top - pad * 2);
       };
+      if (lane.min < 0 && lane.max > 0) {
+        ctx.strokeStyle = c.grid;
+        ctx.beginPath();
+        const y = yOf(0);
+        ctx.moveTo(plotL, y);
+        ctx.lineTo(plotL + plotW, y);
+        ctx.stroke();
+      }
       const xOf = (t) => plotL + ((t - oldest) / GRAPH_MS) * plotW;
       ctx.strokeStyle = lane.color;
       ctx.fillStyle = lane.color;
@@ -222,7 +258,7 @@ function createSensorGraph(canvas) {
       ctx.restore();
     });
 
-    ctx.fillStyle = colors().mute;
+    ctx.fillStyle = c.mute;
     ctx.textBaseline = 'top';
     ctx.font = font;
     for (let ago = 5; ago >= 0; ago--) {
@@ -256,16 +292,19 @@ function boot() {
   const footEl = $('foot');
   const liftEl = $('lift');
   const liftNote = $('liftNote');
-  const ballEl = $('ball');
-  const heelEl = $('heel');
   const logEl = $('log');
   const emptyEl = $('empty');
   const dotEl = $('dot');
-  const ballBar = $('ballBar');
-  const heelBar = $('heelBar');
   const distBar = $('distBar');
   const upBar = $('upBar');
   const liftBar = $('liftBar');
+  const moveNow = $('moveNow');
+  const moveEls = {
+    [MOVE_WALK]: $('m-walk'),
+    [MOVE_RUN]: $('m-run'),
+    [MOVE_JUMP]: $('m-jump'),
+    [MOVE_ONE]: $('m-one'),
+  };
   const graph = createSensorGraph($('graph'));
 
   function setBar(el, frac) {
@@ -282,6 +321,7 @@ function boot() {
   let dataChar = null;
   let label = '';
   let sawPacket = false;
+  let shownMove = null;
   const rateStamps = [];
 
   function onNotify(event) {
@@ -290,6 +330,15 @@ function boot() {
 
   function setStatus(text) {
     if (statusEl.textContent !== text) statusEl.textContent = text;
+  }
+
+  function renderMove(code) {
+    for (const [key, el] of Object.entries(moveEls)) {
+      el.classList.toggle('on', Number(key) === code);
+    }
+    if (shownMove === code) return;
+    shownMove = code;
+    moveNow.textContent = MOVE_LABEL[code] || '';
   }
 
   function renderCount() {
@@ -313,24 +362,9 @@ function boot() {
   }
 
   function render(packet) {
-    ballEl.textContent = String(packet.fsr);
-    setBar(ballBar, packet.fsr / FSR_SCALE);
-    if (packet.heel != null) {
-      heelEl.textContent = String(packet.heel);
-      setBar(heelBar, packet.heel / FSR_SCALE);
-    }
+    renderMove(packet.move);
     const tofOk = (packet.flags & FLAG_TOF_OK) !== 0;
     const up = (packet.flags & FLAG_TOF_UP) !== 0;
-    // A 20-byte packet still carries tofUp (flags are byte 2). Distance and
-    // lift time are the bytes that got cut off, so leave those as they were.
-    if (!packet.complete) {
-      if (tofOk || up) {
-        footEl.textContent = up ? 'up' : 'down';
-        setFoot(up);
-        setBar(upBar, up ? 1 : 0);
-      }
-      return;
-    }
     if (!tofOk) {
       distEl.textContent = 'not ranging';
       setBar(distBar, 0);
@@ -369,19 +403,22 @@ function boot() {
       setStatus(`${label} sent a packet that is too short to read.`);
       return;
     }
+    if (!packet.complete) {
+      rateEl.textContent = '';
+      setStatus(`${label} is connected, but the packet is ${packet.byteLength} bytes. Gyro, distance, and the move need all ${PACKET_BYTES}.`);
+      return;
+    }
     render(packet);
     dotEl.classList.add('live');
     graph.push({
       t: performance.now(),
-      ball: packet.fsr,
-      heel: packet.heel,
-      dist: packet.complete && packet.distMm ? packet.distMm : null,
+      dist: packet.distMm > 0 ? packet.distMm : null,
+      pitch: packet.pitch,
+      roll: packet.roll,
+      yaw: packet.yawRate,
+      gyro: packet.gyro * 8,
+      g: packet.peakG / 16,
     });
-    if (!packet.complete) {
-      rateEl.textContent = '';
-      setStatus(`${label} is connected, but the packet is ${packet.byteLength} bytes. Distance and lift time need all 26.`);
-      return;
-    }
     if (counter.push(packet)) renderCount();
     const rate = noteRate(performance.now());
     setStatus(`Connected to ${label}`);

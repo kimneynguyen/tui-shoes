@@ -4,23 +4,28 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="dark">
-<title>Laser footsteps</title>
+<title>Shoe moves</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Ccircle cx='8' cy='8' r='4' fill='%23e9ebf1'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="footsteps.css">
 </head>
 <body>
 <header>
-  <h1>Laser footsteps <span>laser</span></h1>
+  <h1>Shoe moves <span>laser + gyro</span></h1>
   <button class="primary" id="connect" type="button">Connect shoe</button>
   <button id="reset" type="button">Reset count</button>
   <div class="status" id="status" role="status">Not connected.</div>
 </header>
 
 <main>
-  <section class="panel">
-    <h2><span class="dot" id="dot"></span> Steps <span class="tag" id="rate"></span></h2>
-    <p class="count" id="count" aria-live="polite">0</p>
-    <p class="help">A step is the distance leaving the floor and coming back. Pick a shoe whose name starts with MusicShoe. The one on the bench is MusicShoe-L, a0:f2:62:77:82:ae.</p>
+  <section class="panel full">
+    <h2><span class="dot" id="dot"></span> Move <span class="tag" id="rate"></span></h2>
+    <div class="moves">
+      <p class="move walk" id="m-walk">walking</p>
+      <p class="move run" id="m-run">running</p>
+      <p class="move jump" id="m-jump">jump</p>
+      <p class="move one" id="m-one">one-foot jump</p>
+    </div>
+    <p class="move-now" id="moveNow" aria-live="polite"></p>
   </section>
 
   <section class="panel">
@@ -31,27 +36,30 @@
     <p class="help">The shoe learns the floor distance on its own while it sits on the floor.</p>
   </section>
 
+  <section class="panel">
+    <h2>Steps <span class="tag">laser</span></h2>
+    <p class="count" id="count" aria-live="polite">0</p>
+    <p class="help">A step is the distance leaving the floor and coming back. A two-foot jump is not a step. Pick a shoe whose name starts with MusicShoe. The one on the bench is MusicShoe-L, a0:f2:62:77:82:ae.</p>
+  </section>
+
   <section class="panel full">
     <h2>Sensors <span class="tag">5 seconds</span></h2>
     <div class="legend">
-      <span><i class="swatch ball"></i>Ball</span>
-      <span><i class="swatch heel"></i>Heel</span>
-      <span><i class="swatch dist"></i>Distance mm</span>
+      <span><i class="swatch dist"></i>Distance</span>
+      <span><i class="swatch pitch"></i>Pitch</span>
+      <span><i class="swatch roll"></i>Roll</span>
+      <span><i class="swatch yaw"></i>Yaw</span>
+      <span><i class="swatch gyro"></i>Gyro</span>
+      <span><i class="swatch g"></i>Peak g</span>
     </div>
-    <canvas id="graph" aria-label="Ball FSR, heel FSR, and distance in millimetres over the last 5 seconds"></canvas>
+    <canvas id="graph" aria-label="Distance, pitch, roll, yaw, gyro rate, and peak acceleration over the last 5 seconds"></canvas>
   </section>
 
-  <section class="panel">
+  <section class="panel full">
     <h2>Recent steps</h2>
     <div class="cols"><span>Time</span><span>Air</span></div>
     <ul id="log"></ul>
     <p id="empty" class="help">No steps yet. Lift the shoe and set it back down.</p>
-  </section>
-
-  <section class="panel" aria-label="Ball and heel pressure, for comparison">
-    <h2>Pressure <span class="tag">for comparison</span></h2>
-    <div class="row"><span>Ball</span><div class="bar"><i id="ballBar" style="--c:var(--L)"></i></div><span class="num" id="ball">—</span></div>
-    <div class="row"><span>Heel</span><div class="bar"><i id="heelBar" style="--c:var(--R)"></i></div><span class="num" id="heel">—</span></div>
   </section>
 </main>
 <script type="module" src="footsteps.js"></script>

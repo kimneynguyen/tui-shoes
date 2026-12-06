@@ -27,18 +27,33 @@ h3{margin:14px 0 6px;font-size:12px;color:var(--mute);text-transform:uppercase;l
 .help{color:var(--mute);font-size:13px}
 .help p{margin:0 0 8px}
 
-.count{margin:2px 0 8px;font-size:72px;font-weight:650;line-height:.9;letter-spacing:-.04em;font-variant-numeric:tabular-nums}
+.moves{display:grid;grid-template-columns:1fr 1fr;gap:6px 18px;align-items:end}
+.move{margin:0;font-size:16px;font-weight:650;line-height:1.05;color:var(--mute);letter-spacing:-.03em}
+.move.on.walk{color:var(--L);font-size:56px}
+.move.on.run{color:var(--R);font-size:56px}
+.move.on.jump{color:var(--accent);font-size:56px}
+.move.on.one{color:var(--ok);font-size:56px}
+.move-now{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+
+.count{margin:2px 0 8px;font-size:36px;font-weight:650;line-height:.9;letter-spacing:-.04em;font-variant-numeric:tabular-nums}
 #foot.up{color:var(--R)}
 #foot.down{color:var(--ok)}
 #liftNote{margin-left:4px}
 
 .legend{display:flex;flex-wrap:wrap;gap:14px;color:var(--mute);font-size:12px}
 .swatch{display:inline-block;width:14px;height:3px;border-radius:2px;margin-right:6px;vertical-align:middle}
-.swatch.ball{background:var(--L)}
-.swatch.heel{background:var(--R)}
 .swatch.dist{background:var(--accent)}
-#graph{width:100%;height:232px;display:block;margin-top:8px;border-radius:8px;background:var(--plot)}
-@media(max-width:600px){#graph{height:210px}.count{font-size:64px}}
+.swatch.pitch{background:var(--L)}
+.swatch.roll{background:var(--R)}
+.swatch.yaw{background:var(--ok)}
+.swatch.gyro{background:var(--text)}
+.swatch.g{background:#d6d3ff}
+#graph{width:100%;height:460px;display:block;margin-top:8px;border-radius:8px;background:var(--plot)}
+@media(max-width:600px){
+  #graph{height:420px}
+  .moves{grid-template-columns:1fr}
+  .move.on.walk,.move.on.run,.move.on.jump,.move.on.one{font-size:44px}
+}
 
 .cols{display:flex;justify-content:space-between;color:var(--mute);font-size:12px;text-transform:uppercase;letter-spacing:.08em;margin-bottom:4px}
 #log{list-style:none;margin:0;padding:0;max-height:240px;overflow:auto}
