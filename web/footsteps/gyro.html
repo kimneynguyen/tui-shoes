@@ -55,23 +55,27 @@ const setStatus = t => { $('status').textContent = t; };
 const warn = t => { $('warn').style.display = t ? '' : 'none'; $('warn').textContent = t || ''; };
 const NAME = {L:'left', R:'right'}, OTHER = {L:'R', R:'L'};
 
-// 23 bytes, see xiao_foot/packet.h. Distance is byte 4, lift is byte 6.
+// Same 23-byte packet as sampler/index.html. Pose, push, and flip are in the first 20 bytes.
+const PUSH_PER_G = 20, YAW_PER_UNIT = 8;
 function decodePacket(v){
   const n = v.byteLength;
   return {
-    state:v.getUint8(0), spins:n>1?v.getUint8(1):0, flags:n>2?v.getUint8(2):0, spinPct:n>3?v.getUint8(3):0,
+    state:v.getUint8(0), spins:n>1?v.getUint8(1):0, flags:n>2?v.getUint8(2):0,
+    push: n>3 ? v.getInt8(3) / PUSH_PER_G : 0,
     distMm: n>=6 ? v.getUint16(4,true) : 0,
     liftMs: n>=8 ? v.getUint16(6,true) : 0,
     steps: n>=10 ? v.getUint16(8,true) : 0,
-    stepMs: n>=12 ? v.getUint16(10,true) : 0,
+    stepMs: n>=11 ? v.getUint8(10) * 10 : 0,
+    pose: n>=12 ? v.getUint8(11) : 0,
     pitch: n>=13 ? v.getInt8(12) : 0,
     roll: n>=14 ? v.getInt8(13) : 0,
     peakG: n>=15 ? v.getUint8(14)/16 : 0,
     gyro: n>=16 ? v.getUint8(15)*8 : 0,
-    yaw: n>=18 ? v.getInt16(16,true) : 0,
+    yaw: n>=17 ? v.getInt8(16) * YAW_PER_UNIT : 0,
+    flip: n>=18 ? v.getUint8(17) : 0,
     event: n>=19 ? v.getUint8(18) : 0,
     events: n>=20 ? v.getUint8(19) : 0,
-    pose: n>=21 ? v.getUint8(20) : 0,
+    spinPct: n>=21 ? v.getUint8(20) : 0,
     air10: n>=22 ? v.getUint8(21) : 0,
     move: n>=23 ? v.getUint8(22) : 0,
   };

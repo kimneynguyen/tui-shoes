@@ -6,7 +6,7 @@
 <title>Sound Effect Shoes</title>
 <link rel="icon" href="data:,">
 <style>
-:root{--bg:#0e1014;--panel:#171a21;--line:#2a2f3a;--text:#e9ebf1;--mute:#8d95a8;--L:#3fd0c0;--R:#f5a54a;--accent:#a58bff;--ok:#4cc38a;--bad:#f5554a;
+:root{--bg:#0e1014;--panel:#171a21;--line:#2a2f3a;--text:#e9ebf1;--mute:#8d95a8;--L:#3fd0c0;--R:#f5a54a;--L2:#a58bff;--R2:#f2c94c;--accent:#a58bff;--ok:#4cc38a;--bad:#f5554a;
   --still:#6b7280;--walk:#4cc38a;--run:#f5554a;--spin:#a58bff}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--text);font:14px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
@@ -17,6 +17,7 @@ button{cursor:pointer}
 button:hover{border-color:var(--accent)}
 button.primary{background:var(--accent);border-color:var(--accent);color:#14111f;font-weight:650}
 button.L{border-color:var(--L)} button.R{border-color:var(--R)}
+button.L2{border-color:var(--L2)} button.R2{border-color:var(--R2)}
 button.small{padding:3px 9px;font-size:12px}
 .tabs{display:flex;gap:4px;background:#0a0c10;border:1px solid var(--line);border-radius:10px;padding:3px}
 .tabs button{border:0;background:transparent;padding:6px 14px}
@@ -121,6 +122,8 @@ pre.log{background:#07080b;border:1px solid var(--line);border-radius:8px;height
   <button class="primary" id="startBtn">Start sound</button>
   <button class="L" id="bleL">Connect Left shoe</button>
   <button class="R" id="bleR">Connect Right shoe</button>
+  <button class="L2" id="bleL2">Connect Left 2</button>
+  <button class="R2" id="bleR2">Connect Right 2</button>
   <a href="gyro.html" style="color:var(--accent);font-size:13px">Gyro test page</a>
   <button id="usbBtn" title="Plug a shoe's XIAO straight into this laptop to test without Bluetooth">USB</button>
   <nav class="tabs"><button data-tab="play" class="on">Play</button><button data-tab="monitor">Monitor</button></nav>
@@ -146,7 +149,7 @@ pre.log{background:#07080b;border:1px solid var(--line);border-radius:8px;height
     <h2>Distance <span class="tag">millimetres from the floor, every packet, last 10 s. The trace rises as that shoe leaves the ground.</span></h2>
     <div class="pressTop">
       <div class="pressFoot" id="pressL">
-        <span style="color:var(--L);font-weight:700;width:44px">Left</span>
+        <span style="color:var(--L);font-weight:700;width:64px">Left</span>
         <span class="big" id="pressNL">-</span>
         <div class="bar"><i id="pressBarL" style="--c:var(--L)"></i></div>
         <span class="lamp" id="pressDownL" title="foot down (the laser sees the floor)"></span>
@@ -154,12 +157,28 @@ pre.log{background:#07080b;border:1px solid var(--line);border-radius:8px;height
           <span class="sub" id="pressSubL">not connected</span></span>
       </div>
       <div class="pressFoot" id="pressR">
-        <span style="color:var(--R);font-weight:700;width:44px">Right</span>
+        <span style="color:var(--R);font-weight:700;width:64px">Right</span>
         <span class="big" id="pressNR">-</span>
         <div class="bar"><i id="pressBarR" style="--c:var(--R)"></i></div>
         <span class="lamp" id="pressDownR" title="foot down (the laser sees the floor)"></span>
         <span class="pressRate"><b id="pressSpmR">-</b> steps/min <span class="badge s0" id="pressZoneR">-</span>
           <span class="sub" id="pressSubR">not connected</span></span>
+      </div>
+      <div class="pressFoot" id="pressL2">
+        <span style="color:var(--L2);font-weight:700;width:64px">Left 2</span>
+        <span class="big" id="pressNL2">-</span>
+        <div class="bar"><i id="pressBarL2" style="--c:var(--L2)"></i></div>
+        <span class="lamp" id="pressDownL2" title="foot down (the laser sees the floor)"></span>
+        <span class="pressRate"><b id="pressSpmL2">-</b> steps/min <span class="badge s0" id="pressZoneL2">-</span>
+          <span class="sub" id="pressSubL2">not connected</span></span>
+      </div>
+      <div class="pressFoot" id="pressR2">
+        <span style="color:var(--R2);font-weight:700;width:64px">Right 2</span>
+        <span class="big" id="pressNR2">-</span>
+        <div class="bar"><i id="pressBarR2" style="--c:var(--R2)"></i></div>
+        <span class="lamp" id="pressDownR2" title="foot down (the laser sees the floor)"></span>
+        <span class="pressRate"><b id="pressSpmR2">-</b> steps/min <span class="badge s0" id="pressZoneR2">-</span>
+          <span class="sub" id="pressSubR2">not connected</span></span>
       </div>
     </div>
     <canvas id="pressCv"></canvas>
@@ -183,27 +202,29 @@ pre.log{background:#07080b;border:1px solid var(--line);border-radius:8px;height
   </section>
 
   <section class="panel full" id="slotsPanel">
-    <h2>The 8 movement sounds <span class="tag">drop an audio file on a slot (or several files on this box, named like <code>06-jump.wav</code>)</span></h2>
+    <h2>The movement sounds <span class="tag">drop an audio file on a slot (or several files on this box, named like <code>07-jump.wav</code>)</span></h2>
     <div class="slots" id="slots"></div>
   </section>
 
   <section class="panel" id="footL"></section>
   <section class="panel" id="footR"></section>
+  <section class="panel" id="footL2"></section>
+  <section class="panel" id="footR2"></section>
 
   <section class="panel">
     <h2>Settings</h2>
     <label class="chk"><input type="checkbox" id="beepEmpty"> Beep for empty slots (a test tone, so you can hear what's detected before you have sounds)</label>
     <label class="chk"><input type="checkbox" id="requireTurns"> Walking needs both feet to take turns (left, right, left...) when both shoes are connected</label>
     <div class="btns"><button class="small" id="clearAll">Remove all dropped sounds</button></div>
-    <p class="help">Only one movement sound plays at a time. A new movement cuts the old sound. Quick moves (spin, stomp, jump) play once; lasting ones (still, walk, run, dancer's pose, leg lift) loop while you keep doing them. Change that with each slot's <b>loop</b> box.</p>
+    <p class="help">Only one movement sound plays at a time. A new movement cuts the old sound. Quick moves (spin, stomp, jump, hop, tap) play once; lasting ones (still, walk, run, side step, dancer's pose, feet to sky) loop while you keep doing them. A speed or a feet-to-sky stage shows next to the name. Change the loop with each slot's <b>loop</b> box.</p>
   </section>
 
   <section class="panel">
     <h2>Adding your sounds</h2>
     <div class="help">
       <p><b>Drag and drop</b> an audio file (WAV, MP3, OGG, M4A) onto a slot, or click <b>Choose</b>. Dropped sounds are saved in this browser and come back next time.</p>
-      <p><b>Or a folder:</b> put files in <code>sampler/sounds/</code> named by number and movement, e.g. <code>01-still.mp3</code>, <code>06-jump.wav</code>, <code>08-sky.ogg</code>. They load when the page opens. A dropped sound wins over the folder.</p>
-      <p><b>Test</b> on a slot pretends that movement happened, so you can try sounds without the shoes. Slots marked <span class="two">both shoes</span> are only detected with both shoes connected.</p>
+      <p><b>Or a folder:</b> put files in <code>sampler/sounds/</code> named by number and movement, e.g. <code>01-still.mp3</code>, <code>07-jump.wav</code>, <code>12-sky.ogg</code>. They load when the page opens. A dropped sound wins over the folder.</p>
+      <p><b>Test</b> on a slot pretends that movement happened, so you can try sounds without the shoes. Slots marked <span class="two">both shoes</span> need both shoes of one player. Foot tap needs the second player (Left 2 and Right 2).</p>
     </div>
   </section>
 </main>
@@ -219,10 +240,12 @@ pre.log{background:#07080b;border:1px solid var(--line);border-radius:8px;height
     </div>
     <div id="monL"></div>
     <div id="monR"></div>
+    <div id="monL2"></div>
+    <div id="monR2"></div>
     <section class="panel full">
       <h2>Serial monitor <span class="tag">Bluetooth packets, USB lines, and every movement the app detected (and why)</span></h2>
       <div class="consolebar">
-        <label>Show <select id="logShow"><option value="all">everything</option><option value="L">left shoe</option><option value="R">right shoe</option><option value="events">movements only</option></select></label>
+        <label>Show <select id="logShow"><option value="all">everything</option><option value="L">left shoe</option><option value="R">right shoe</option><option value="L2">left 2</option><option value="R2">right 2</option><option value="events">movements only</option></select></label>
         <label>Data lines <select id="logRate"><option value="all">every one</option><option value="5">5 per second</option><option value="none">none</option></select></label>
         <label><input type="checkbox" id="logPause"> pause</label>
         <label><input type="checkbox" id="logScroll" checked> autoscroll</label>
@@ -231,7 +254,7 @@ pre.log{background:#07080b;border:1px solid var(--line);border-radius:8px;height
       </div>
       <pre class="log" id="log"></pre>
       <div class="sendrow">
-        <select id="sendFoot"><option value="any">USB shoe</option><option value="L">Left (USB)</option><option value="R">Right (USB)</option></select>
+        <select id="sendFoot"><option value="any">USB shoe</option><option value="L">Left (USB)</option><option value="R">Right (USB)</option><option value="L2">Left 2 (USB)</option><option value="R2">Right 2 (USB)</option></select>
         <input type="text" id="sendText" placeholder="type a key for the XIAO, e.g. h, then Enter">
         <button id="sendBtn">Send</button>
       </div>
@@ -264,7 +287,12 @@ const { MOVES, MOVE, MovementDetector, GAIT_NAMES, POSE_NAMES, EVENT_NAMES } = w
 const LIVE_MS = Moves.TUNING.LIVE_MS;
 const PLOT_MS = 10000;
 const LOG_MAX = 4000;
-const FOOT_NAME = {L:'Left', R:'Right'};
+const SHOE_IDS = ['L', 'R', 'L2', 'R2'];
+const FOOT_NAME = {L:'Left', R:'Right', L2:'Left 2', R2:'Right 2'};
+const SHOE_COLOR = {L:'#3fd0c0', R:'#f5a54a', L2:'#a58bff', R2:'#f2c94c'};
+const SHOE_FILL = {L:'rgba(63,208,192,.07)', R:'rgba(245,165,74,.07)', L2:'rgba(165,139,255,.07)', R2:'rgba(242,201,76,.07)'};
+const BLE_NAME = {L:'MusicShoe-L', R:'MusicShoe-R', L2:'MusicShoe-L2', R2:'MusicShoe-R2'};
+const PUSH_PER_G = 20, YAW_PER_UNIT = 8;   // must match xiao_foot/config.h
 
 // Sounds in a folder: sampler/sounds/<number>-<key>.<ext>, e.g. sounds/05-jump.wav
 const SOUND_FOLDER = 'sounds/';
@@ -280,9 +308,9 @@ const $ = id => document.getElementById(id);
 const det = new MovementDetector({ requireTurns: load('requireTurns', true), onLog: text => logEvent(null, text) });
 
 // ===================== feet (for the display) =====================
-function emptyData(){ return {state:0, spins:0, flags:0, spinPct:0, steps:0, stepMs:0, pitch:0, roll:0, peakG:0, gyro:0, yaw:0, event:0, events:0, pose:0, air10:0, move:0, distMm:0, liftMs:0}; }
+function emptyData(){ return {state:0, spins:0, flags:0, spinPct:0, push:0, steps:0, stepMs:0, pitch:0, roll:0, peakG:0, gyro:0, yaw:0, event:0, events:0, pose:0, air10:0, move:0, distMm:0, liftMs:0, flip:0}; }
 function mkFoot(id){ return { id, d:emptyData(), src:'', lastLive:0, pkts:0, rate:0, hist:[], lastState:null, lastPose:null, wasUp:false, seen:false }; }
-const feet = {L:mkFoot('L'), R:mkFoot('R')};
+const feet = Object.fromEntries(SHOE_IDS.map(id => [id, mkFoot(id)]));
 const isLive = (f, now = performance.now()) => now - f.lastLive < LIVE_MS;
 
 // Every packet from a shoe (Bluetooth or USB) comes through here.
@@ -313,41 +341,47 @@ function ingest(id, d, src, rawLine){
   det.ingest(id, forDet, now);
 }
 
-// 23 bytes, see xiao_foot/packet.h. Distance and lift sit in the first 20 bytes
-// so a default BLE notify (20 bytes) still carries them.
-// 0 state | 1 spins | 2 flags | 3 spinPct | 4 distMm u16 | 6 liftMs u16
-// 8 steps u16 | 10 stepMs u16 | 12 pitch i8 | 13 roll i8 | 14 peakG | 15 gyro
-// 16 yawRate i16 | 18 event | 19 events | 20 pose | 21 air10 | 22 move
+// 23 bytes, see xiao_foot/packet.h. A default BLE notify is 20 bytes, so pose,
+// signed sideways push, and flip are inside those 20. Distance stays at byte 4
+// and lift time at byte 6. spinPct, air10, and move are only present after a larger MTU.
+// 0 state | 1 spins | 2 flags | 3 push i8 | 4 distMm u16 | 6 liftMs u16
+// 8 steps u16 | 10 step10 u8 | 11 pose | 12 pitch i8 | 13 roll i8 | 14 peakG | 15 gyro
+// 16 yaw8 i8 | 17 flip | 18 event | 19 events | 20 spinPct | 21 air10 | 22 move
 function decodePacket(v){
   const n = v.byteLength;
   return {
-    state:v.getUint8(0), spins:n>1?v.getUint8(1):0, flags:n>2?v.getUint8(2):0, spinPct:n>3?v.getUint8(3):0,
+    state:v.getUint8(0), spins:n>1?v.getUint8(1):0, flags:n>2?v.getUint8(2):0,
+    push: n>3 ? v.getInt8(3) / PUSH_PER_G : 0,
     distMm: n>=6 ? v.getUint16(4,true) : 0,
     liftMs: n>=8 ? v.getUint16(6,true) : 0,
     steps: n>=10 ? v.getUint16(8,true) : 0,
-    stepMs: n>=12 ? v.getUint16(10,true) : 0,
+    stepMs: n>=11 ? v.getUint8(10) * 10 : 0,
+    pose: n>=12 ? v.getUint8(11) : 0,
     pitch: n>=13 ? v.getInt8(12) : 0,
     roll: n>=14 ? v.getInt8(13) : 0,
     peakG: n>=15 ? v.getUint8(14)/16 : 0,
     gyro: n>=16 ? v.getUint8(15)*8 : 0,
-    yaw: n>=18 ? v.getInt16(16,true) : 0,
+    yaw: n>=17 ? v.getInt8(16) * YAW_PER_UNIT : 0,
+    flip: n>=18 ? v.getUint8(17) : 0,
     event: n>=19 ? v.getUint8(18) : 0,
     events: n>=20 ? v.getUint8(19) : 0,
-    pose: n>=21 ? v.getUint8(20) : 0,
+    spinPct: n>=21 ? v.getUint8(20) : 0,
     air10: n>=22 ? v.getUint8(21) : 0,
     move: n>=23 ? v.getUint8(22) : 0,
   };
 }
-// USB line: FOOT,state,spins,spinPct,steps,stepMs,pitch,roll,peakG,yawRate,gyro,flags,event,events,pose,air10,move,distMm,liftMs
-const CSV_FIELDS = 16;   // letter plus state through air10; move, distMm and liftMs follow when present
+// USB line: tag,state,spins,push,steps,stepMs,pitch,roll,peakG,yawDps,gyro,flags,event,events,pose,air10,move,distMm,liftMs,flip
+// tag is L, R, L2, or R2. push is the signed byte. yawDps is already degrees per second.
+const CSV_FIELDS = 15;   // tag plus state through pose; the rest follows when present
 function parseCsv(p){
   const n = p.slice(1).map(Number);
-  return { state:n[0], spins:n[1], spinPct:n[2], steps:n[3], stepMs:n[4], pitch:n[5], roll:n[6], peakG:n[7]/16,
-    yaw:n[8], gyro:n[9]*8, flags:n[10], event:n[11], events:n[12], pose:n[13], air10:n[14],
-    move:n.length > 15 ? n[15] : 0, distMm:n.length > 16 ? n[16] : 0, liftMs:n.length > 17 ? n[17] : 0 };
+  return { state:n[0], spins:n[1], push:n[2]/PUSH_PER_G, steps:n[3], stepMs:n[4], pitch:n[5], roll:n[6], peakG:n[7]/16,
+    yaw:n[8], gyro:n[9]*8, flags:n[10], event:n[11], events:n[12], pose:n[13], air10:n[14] || 0,
+    move:n.length > 15 ? n[15] : 0, distMm:n.length > 16 ? n[16] : 0, liftMs:n.length > 17 ? n[17] : 0,
+    flip:n.length > 18 ? n[18] : 0, spinPct:0 };
 }
 function packetToCsv(id, d){
-  return [id, d.state, d.spins, d.spinPct, d.steps, d.stepMs, d.pitch, d.roll, Math.round(d.peakG*16), d.yaw, Math.round(d.gyro/8), d.flags, d.event, d.events, d.pose, d.air10, d.move || 0, d.distMm || 0, d.liftMs || 0].join(',');
+  return [id, d.state, d.spins, Math.round((d.push || 0) * PUSH_PER_G), d.steps, d.stepMs, d.pitch, d.roll, Math.round(d.peakG*16), Math.round(d.yaw || 0), Math.round(d.gyro/8), d.flags, d.event, d.events, d.pose, d.air10, d.move || 0, d.distMm || 0, d.liftMs || 0, d.flip || 0].join(',');
 }
 
 // ===================== sounds =====================
@@ -499,7 +533,7 @@ function buildPlay(){
   $('slots').innerHTML = MOVES.map(m => `
     <div class="slot" id="slot-${m.key}" data-slot="${m.key}">
       <div class="top"><span class="n">${m.n}</span><span class="name">${m.name}</span>
-        <span class="kind">${m.kind === 'event' ? 'quick' : 'lasting'}${m.feet === 2 ? ' · <span class="two">both shoes</span>' : ''}</span></div>
+        <span class="kind">${m.kind === 'event' ? 'quick' : 'lasting'}${m.feet === 2 ? ' · <span class="two">both shoes</span>' : ''}${m.feet === 4 ? ' · <span class="two">two players</span>' : ''}</span></div>
       <div class="how">${m.how}</div>
       <div class="file empty" data-k="file">empty: drop a sound here</div>
       <div class="opts"><label title="play the sound over and over while the movement lasts"><input type="checkbox" data-k="loop"> loop</label>
@@ -535,7 +569,7 @@ function buildPlay(){
   addEventListener('dragover', e => e.preventDefault());
   addEventListener('drop', e => e.preventDefault());
 
-  for (const id of ['L','R']){
+  for (const id of SHOE_IDS){
     $('foot'+id).innerHTML = `
       <h2><span class="dot" id="pdot${id}"></span> ${FOOT_NAME[id]} shoe <span class="tag" id="plink${id}">not connected</span></h2>
       <div class="footrow"><span class="badge big" id="pstate${id}">-</span><span class="badge" id="ppose${id}" style="background:#3a404d;color:var(--text)">-</span></div>
@@ -544,6 +578,8 @@ function buildPlay(){
         <span>Off the floor</span><b id="plift${id}">-</b>
         <span>Foot down</span><b><span class="lamp" id="pdown${id}"></span></b>
         <span>Tilt (pitch / roll)</span><b id="ptilt${id}">-</b>
+        <span>Side push</span><b id="ppush${id}">-</b>
+        <span>Flip</span><b id="pflip${id}">-</b>
         <span>Last event</span><b id="pev${id}">-</b>
         <span>Air time before last step</span><b id="pair${id}">-</b>
         <span>Steps / spins</span><b id="pcount${id}">-</b>
@@ -578,19 +614,20 @@ function drawSlot(key){
   file.title = s.buffer ? `${s.label} (${s.buffer.duration.toFixed(1)} s, ${s.from === 'folder' ? 'from the sounds folder' : 'dropped, saved in this browser'})` : '';
 }
 
-let lastShownId = -1;
+let lastShownId = -1, lastShownLabel = '';
 function drawPlay(){
   const now = performance.now(), cur = det.current, m = MOVE[cur.key], s = slots[cur.key];
-  if (cur.id !== lastShownId){
-    lastShownId = cur.id;
-    $('nowMove').innerHTML = `<span class="n">${m.n}</span>${m.name}`;
+  const label = m.name + (cur.detail ? ' · ' + cur.detail : '');
+  if (cur.id !== lastShownId || label !== lastShownLabel){
+    lastShownId = cur.id; lastShownLabel = label;
+    $('nowMove').innerHTML = `<span class="n">${m.n}</span>${label}`;
     document.querySelectorAll('.slot').forEach(el => el.classList.toggle('on', el.dataset.slot === cur.key));
     if (m.kind === 'event'){ const fl = $('flash'); fl.classList.add('on'); setTimeout(() => fl.classList.remove('on'), 80); }
   }
   $('nowWhy').textContent = cur.why || '';
   $('nowSound').textContent = !started ? 'Press Start sound' : s.buffer ? `${s.label}${s.loop ? ' (looping)' : ''}` : (beepEmpty && cur.key !== 'still' ? 'empty slot: test beep' : 'empty slot: silence');
   for (const mv of MOVES){ const c = document.querySelector(`#slot-${mv.key} [data-k="count"]`); if (c) c.textContent = det.counts[mv.key] + '×'; }
-  for (const id of ['L','R']){
+  for (const id of SHOE_IDS){
     const f = feet[id], d = f.d, live = isLive(f, now);
     $('pdot'+id).classList.toggle('live', live);
     $('plink'+id).textContent = live ? `${f.src}, ${f.rate}/s` : (f.lastLive ? 'stopped sending' : 'not connected');
@@ -601,6 +638,8 @@ function drawPlay(){
     $('plift'+id).textContent = !live || !(d.flags & 0x20) ? '-' : (d.flags & 0x40) ? `up ${d.liftMs} ms` : (d.liftMs ? `${d.liftMs} ms` : '-');
     $('pdown'+id).className = 'lamp' + (live && (d.flags & 2) ? ' on' : '');
     $('ptilt'+id).textContent = live ? `${d.pitch}° / ${d.roll}°` : '-';
+    $('ppush'+id).textContent = live ? `${(d.push || 0).toFixed(2)} g` : '-';
+    $('pflip'+id).textContent = live ? `${d.flip || 0}°` : '-';
     $('pev'+id).textContent = live && d.events ? `${EVENT_NAMES[d.event] || d.event} (#${d.events})` : '-';
     $('pair'+id).textContent = live && (d.liftMs || d.steps) ? `${d.liftMs} ms` : '-';
     $('pcount'+id).textContent = live ? `${d.steps} / ${d.spins}` : '-';
@@ -621,7 +660,7 @@ const plotOn = Object.assign({dist:true, down:true, yaw:true, gyro:false, g:true
 if (plotOn.fsr !== undefined && load('plotOn', {}).dist === undefined) plotOn.dist = plotOn.fsr;
 
 function buildMonitor(){
-  for (const id of ['L','R']){
+  for (const id of SHOE_IDS){
     const el = $('mon'+id); el.className = 'panel monfoot';
     el.innerHTML = `
       <h2><span class="dot" data-k="dot"></span> ${FOOT_NAME[id]} shoe <span class="badge" data-k="state" style="margin-left:auto">-</span></h2>
@@ -671,7 +710,7 @@ function buildMonitor(){
   M.popBtn.onclick = popOut;
   $('bringBack').onclick = bringBack;
 }
-function syncLegends(k, on){ for (const id of ['L','R']) M[id].legend.querySelector(`[data-series="${k}"]`).checked = on; }
+function syncLegends(k, on){ for (const id of SHOE_IDS) M[id].legend.querySelector(`[data-series="${k}"]`).checked = on; }
 
 function setBar(el, v, signed){
   if (signed){ const w = clamp(Math.abs(v), 0, 1)*50; el.style.width = w + '%'; el.style.left = (v < 0 ? 50 - w : 50) + '%'; }
@@ -681,7 +720,7 @@ function setBar(el, v, signed){
 function drawMonitor(){
   if (!monitorVisible()) return;
   const now = performance.now();
-  for (const id of ['L','R']){
+  for (const id of SHOE_IDS){
     const f = feet[id], r = M[id], d = f.d, live = isLive(f, now), any = f.lastLive > 0;
     r.dot.classList.toggle('live', live);
     r.state.textContent = live ? (GAIT_NAMES[d.state] || '?') : '-'; r.state.className = 'badge' + (live ? ' s' + d.state : '');
@@ -737,7 +776,7 @@ function drawPlot(cv, hist, now){
 }
 
 // ---------- serial monitor log ----------
-const logLines = []; let logDirty = false; const lastDataLogged = {L:0, R:0};
+const logLines = []; let logDirty = false; const lastDataLogged = {L:0, R:0, L2:0, R2:0};
 const t0 = performance.now();
 function pushLog(kind, foot, text){
   logLines.push({t:performance.now(), kind, foot, text});
@@ -818,43 +857,60 @@ let statusMsgUntil = 0;
 function setStatus(t){ $('status').textContent = t; statusMsgUntil = performance.now() + 3500; }
 function updateStatus(){
   if (performance.now() < statusMsgUntil) return;
-  const live = ['L','R'].filter(id => isLive(feet[id])).map(id => FOOT_NAME[id]);
-  $('status').textContent = (live.length === 2 ? 'Both shoes live. ' : live.length ? `${live[0]} shoe live (connect both for jump, dancer's pose, and leg lift). ` : 'No shoes live: use the Test buttons. ') +
-    (!started ? 'Press Start sound.' : 'Sound on.');
+  const live = SHOE_IDS.filter(id => isLive(feet[id]));
+  const p1 = live.filter(id => id.length === 1).length, p2 = live.length - p1;
+  const lead = !live.length ? 'No shoes live: use the Test buttons. '
+    : (p1 === 2 && p2 === 2) ? 'Both players live. '
+    : p1 === 2 ? 'Player 1 live. Connect Left 2 and Right 2 for a foot tap. '
+    : `${live.map(id => FOOT_NAME[id]).join(' and ')} live. Connect both shoes of a player for jump, dancer's pose, and feet to sky. `;
+  $('status').textContent = lead + (!started ? 'Press Start sound.' : 'Sound on.');
 }
-setInterval(() => { for (const id of ['L','R']){ feet[id].rate = feet[id].pkts; feet[id].pkts = 0; } updateStatus(); }, 1000);
+setInterval(() => { for (const id of SHOE_IDS){ feet[id].rate = feet[id].pkts; feet[id].pkts = 0; } updateStatus(); }, 1000);
 
 // ===================== Bluetooth (one per shoe) =====================
-const bleDevs = {L:null, R:null};
+const bleDevs = {L:null, R:null, L2:null, R2:null};
+function shoeFromName(name){
+  if (name === 'MusicShoe-L2') return 'L2';
+  if (name === 'MusicShoe-R2') return 'R2';
+  if (name === 'MusicShoe-L') return 'L';
+  if (name === 'MusicShoe-R') return 'R';
+  return null;
+}
 async function connectBLE(id){
   if (!navigator.bluetooth){ setStatus('Bluetooth needs Chrome or Edge, opened from localhost or https.'); return; }
   try{
-    setStatus(`Pick "MusicShoe-${id}" in the popup. Not there? Any shoe in the list will do (macOS can show an old name): the app asks the shoe which foot it is.`);
-    // Either filter is enough: the name, or the shoe's service (macOS can show a stale cached name)
-    const dev = await navigator.bluetooth.requestDevice({filters:[{namePrefix:'MusicShoe-' + id}, {services:[SERVICE_UUID]}], optionalServices:[SERVICE_UUID]});
-    let foot = id, ch = null;
+    setStatus(`Pick "${BLE_NAME[id]}" in the popup. The name has to match exactly, so Left does not grab Left 2.`);
+    // Exact name, or the shoe's service (macOS can show a stale cached name). The FOOT
+    // characteristic is only L or R, so a player-2 name is never rewritten from it.
+    const dev = await navigator.bluetooth.requestDevice({filters:[{name:BLE_NAME[id]}, {services:[SERVICE_UUID]}], optionalServices:[SERVICE_UUID]});
+    let foot = shoeFromName(dev.name) || id, ch = null;
     const onData = e => {
       const v = e.target.value;
       if (v.byteLength >= 20) ingest(foot, decodePacket(v), 'Bluetooth');
-      else logDbg(foot, `Bluetooth packet was ${v.byteLength} bytes, expected 26. Is the XIAO running xiao_foot?`);
+      else logDbg(foot, `Bluetooth packet was ${v.byteLength} bytes, expected at least 20. Is the XIAO running xiao_foot?`);
     };
     const run = async () => {
       if (ch) ch.removeEventListener('characteristicvaluechanged', onData);
       const server = await dev.gatt.connect();
       const svc = await server.getPrimaryService(SERVICE_UUID);
       try{
-        let said = new TextDecoder().decode(await (await svc.getCharacteristic(FOOT_UUID)).readValue()).trim();
-        if (said === 'L' || said === 'R'){
+        const named = shoeFromName(dev.name);
+        let said = named;
+        if (!said){
+          const raw = new TextDecoder().decode(await (await svc.getCharacteristic(FOOT_UUID)).readValue()).trim();
+          if (raw === 'L' || raw === 'R') said = raw;
+        }
+        if (said){
           const other = bleDevs[said] && bleDevs[said] !== dev && isLive(feet[said]);
           if (other && said !== id){
-            logApp(`both shoes say they are the ${FOOT_NAME[said].toLowerCase()} shoe, so "${dev.name || 'unnamed'}" is used as the ${FOOT_NAME[id].toLowerCase()} shoe. Set FOOT to '${id}' in config.h and upload to that shoe again.`);
-            setStatus(`Both shoes say ${FOOT_NAME[said]}. Upload the ${FOOT_NAME[id].toLowerCase()} shoe again with FOOT '${id}'.`);
+            logApp(`another shoe is already the ${FOOT_NAME[said].toLowerCase()} shoe, so "${dev.name || 'unnamed'}" is used as the ${FOOT_NAME[id].toLowerCase()} shoe. Set FOOT and PLAYER in config.h and upload again.`);
+            setStatus(`That shoe is already connected as ${FOOT_NAME[said]}.`);
             said = id;
-          } else if (said !== foot) logApp(`"${dev.name || 'unnamed'}" says it is the ${FOOT_NAME[said].toLowerCase()} shoe, so it's used as the ${FOOT_NAME[said].toLowerCase()} shoe`);
+          } else if (said !== foot) logApp(`"${dev.name || 'unnamed'}" is the ${FOOT_NAME[said].toLowerCase()} shoe`);
           foot = said;
         }
         bleDevs[foot] = dev;
-      }catch(e){ logApp(`"${dev.name || 'unnamed'}" doesn't say which foot it is (older firmware), using it as the ${FOOT_NAME[foot].toLowerCase()} shoe`); }
+      }catch(e){ logApp(`"${dev.name || 'unnamed'}" doesn't say which foot it is, using it as the ${FOOT_NAME[foot].toLowerCase()} shoe`); }
       ch = await svc.getCharacteristic(DATA_UUID);
       ch.addEventListener('characteristicvaluechanged', onData);
       await ch.startNotifications();
@@ -890,7 +946,7 @@ async function connectUSB(){
         const line = buf.slice(0, i).trim(); buf = buf.slice(i + 1);
         if (!line) continue;
         const p = line.split(',');
-        if ((p[0] === 'L' || p[0] === 'R') && p.length >= CSV_FIELDS && p.slice(1).every(x => x !== '' && !isNaN(x))){
+        if (SHOE_IDS.includes(p[0]) && p.length >= CSV_FIELDS && p.slice(1).every(x => x !== '' && !isNaN(x))){
           u.foot = p[0];
           ingest(p[0], parseCsv(p), 'USB', line);
         } else logDbg(u.foot, line);
@@ -916,12 +972,12 @@ const PRESS_MS = 10000, DIST_GRAPH = 800;
 function drawPressure(now){
   const r = det.rates(now);
   let topMm = DIST_GRAPH;
-  for (const id of ['L','R']) for (const p of feet[id].hist) if (p.t >= now - PRESS_MS && p.dist > topMm) topMm = p.dist;
-  for (const id of ['L','R']){
+  for (const id of SHOE_IDS) for (const p of feet[id].hist) if (p.t >= now - PRESS_MS && p.dist > topMm) topMm = p.dist;
+  for (const id of SHOE_IDS){
     const f = feet[id], d = f.d, live = isLive(f, now);
     const mm = live ? (!(d.flags & 0x20) ? 'no sensor' : (d.distMm || 0)) : '-';
     $('pressN'+id).textContent = mm;
-    $('rateP'+id).textContent = mm;
+    if ($('rateP'+id)) $('rateP'+id).textContent = mm;
     $('pressBar'+id).style.width = (live ? clamp((d.distMm || 0) / topMm, 0, 1) * 100 : 0) + '%';
     $('pressDown'+id).className = 'lamp' + (live && (d.flags & 2) ? ' on' : '');
     const spm = live ? r[id] : 0, zone = det.rateZone(spm), T = det.T;
@@ -940,15 +996,16 @@ function drawPressure(now){
   for (let i = 0; i <= 4; i++){ const v = Math.round(topMm * i / 4); c.strokeStyle = '#1d212a'; c.lineWidth = 1; c.beginPath(); c.moveTo(L, y(v)); c.lineTo(w, y(v)); c.stroke(); c.fillStyle = '#5b6273'; c.fillText(v, L - 6, y(v)); }
   c.textAlign = 'left'; c.textBaseline = 'alphabetic';
   for (let s = 10; s >= 0; s -= 2) c.fillText(s ? `-${s}s` : 'now', Math.min(x(now - s*1000) - (s ? 10 : 22), w - 26), h - 3);
-  for (const id of ['L','R']){
-    const hist = feet[id].hist.filter(p => p.t >= now - PRESS_MS), col = id === 'L' ? '#3fd0c0' : '#f5a54a';
-    c.fillStyle = id === 'L' ? 'rgba(63,208,192,.07)' : 'rgba(245,165,74,.07)';
+  for (const id of SHOE_IDS){
+    const hist = feet[id].hist.filter(p => p.t >= now - PRESS_MS), col = SHOE_COLOR[id];
+    c.fillStyle = SHOE_FILL[id];
     for (let i = 1; i < hist.length; i++) if (hist[i].down) c.fillRect(x(hist[i-1].t), top, x(hist[i].t) - x(hist[i-1].t) + 0.5, bot - top);
     c.strokeStyle = col; c.lineWidth = 1.8; c.beginPath();
     hist.forEach((p, i) => (i && p.t - hist[i-1].t < 300) ? c.lineTo(x(p.t), y(p.dist)) : c.moveTo(x(p.t), y(p.dist)));
     c.stroke();
     c.fillStyle = col;
-    for (const m of stepMarks) if (m.id === id && m.t >= now - PRESS_MS) c.fillRect(x(m.t) - 1, id === 'L' ? top : top + 7, 2, 6);
+    const tick = (id === 'L' || id === 'L2' ? top : top + 8) + (id.length > 1 ? 6 : 0);
+    for (const m of stepMarks) if (m.id === id && m.t >= now - PRESS_MS) c.fillRect(x(m.t) - 1, tick, 2, 6);
   }
 }
 
@@ -1002,7 +1059,7 @@ function drawRates(now){
   for (let i = 1; i < rateHist.length; i++){ const a = rateHist[i-1], b = rateHist[i];
     c.fillStyle = {still:'#6b7280', walk:'#4cc38a', run:'#f5554a'}[b.g]; c.fillRect(x(a.t), h - 16, x(b.t) - x(a.t) + 0.5, 3); }
   // a tick for every counted step: left on the upper row, right on the lower
-  for (const m of stepMarks){ c.fillStyle = m.id === 'L' ? '#3fd0c0' : '#f5a54a'; c.fillRect(x(m.t) - 1, m.id === 'L' ? h - 30 : h - 24, 2, 6); }
+  for (const m of stepMarks){ c.fillStyle = SHOE_COLOR[m.id] || '#fff'; c.fillRect(x(m.t) - 1, (m.id === 'L' || m.id === 'L2') ? h - 30 : h - 24, 2, 6); }
   // the three rate lines
   for (const [k, col, wid] of [['L', '#3fd0c0', 1.6], ['R', '#f5a54a', 1.6], ['both', '#ffffff', 2.4]]){
     c.strokeStyle = col; c.lineWidth = wid; c.beginPath(); let pen = false;
@@ -1032,6 +1089,8 @@ function buildRates(){
 $('startBtn').onclick = start;
 $('bleL').onclick = () => connectBLE('L');
 $('bleR').onclick = () => connectBLE('R');
+$('bleL2').onclick = () => connectBLE('L2');
+$('bleR2').onclick = () => connectBLE('R2');
 $('usbBtn').onclick = connectUSB;
 document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => showTab(b.dataset.tab));
 buildPlay();
