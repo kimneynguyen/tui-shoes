@@ -2,60 +2,56 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="color-scheme" content="light">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark">
 <title>Laser footsteps</title>
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Ccircle cx='8' cy='8' r='4' fill='%231c1915'/%3E%3C/svg%3E">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Ccircle cx='8' cy='8' r='4' fill='%23e9ebf1'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="footsteps.css">
 </head>
 <body>
+<header>
+  <h1>Laser footsteps <span>laser</span></h1>
+  <button class="primary" id="connect" type="button">Connect shoe</button>
+  <button id="reset" type="button">Reset count</button>
+  <div class="status" id="status" role="status">Not connected.</div>
+</header>
+
 <main>
-  <header>
-    <div>
-      <h1>Laser footsteps</h1>
-      <p class="lede">A step is the distance leaving the floor and coming back.</p>
-    </div>
-    <aside class="fsr" aria-label="Ball and heel pressure, for comparison">
-      <p class="kicker">For comparison</p>
-      <p><span>Ball</span> <strong id="ball">—</strong></p>
-      <p><span>Heel</span> <strong id="heel">—</strong></p>
-    </aside>
-  </header>
-
-  <button id="connect" type="button">Connect shoe</button>
-  <p class="status"><span id="status" role="status">Not connected.</span> <span id="rate" aria-hidden="true"></span></p>
-  <p class="hint">Pick a shoe whose name starts with MusicShoe. The one on the bench is MusicShoe-L, a0:f2:62:77:82:ae.</p>
-
-  <section class="hero" aria-live="polite" aria-atomic="true">
-    <p id="count">0</p>
-    <p class="caption">steps</p>
+  <section class="panel">
+    <h2><span class="dot" id="dot"></span> Steps <span class="tag" id="rate"></span></h2>
+    <p class="count" id="count" aria-live="polite">0</p>
+    <p class="help">A step is the distance leaving the floor and coming back. Pick a shoe whose name starts with MusicShoe. The one on the bench is MusicShoe-L, a0:f2:62:77:82:ae.</p>
   </section>
 
-  <dl class="readouts">
-    <div>
-      <dt>Distance</dt>
-      <dd id="dist">—</dd>
-    </div>
-    <div>
-      <dt>tofUp</dt>
-      <dd id="foot">—</dd>
-    </div>
-    <div>
-      <dt>Lift time</dt>
-      <dd><span id="lift">—</span> <span id="liftNote" class="note"></span></dd>
-    </div>
-  </dl>
+  <section class="panel">
+    <h2>Laser</h2>
+    <div class="row"><span>Distance</span><div class="bar"><i id="distBar"></i></div><span class="num" id="dist">—</span></div>
+    <div class="row"><span>tofUp</span><div class="bar"><i id="upBar" style="--c:var(--R)"></i></div><span class="num" id="foot">—</span></div>
+    <div class="row"><span>Lift time</span><div class="bar"><i id="liftBar"></i></div><span class="num"><span id="lift">—</span><span id="liftNote"></span></span></div>
+    <p class="help">The shoe learns the floor distance on its own while it sits on the floor.</p>
+  </section>
 
-  <p class="floor">The shoe learns the floor distance on its own while it sits on the floor.</p>
-
-  <section>
-    <div class="list-head">
-      <h2>Recent steps</h2>
-      <button id="reset" type="button">Reset count</button>
+  <section class="panel full">
+    <h2>Sensors <span class="tag">5 seconds</span></h2>
+    <div class="legend">
+      <span><i class="swatch ball"></i>Ball</span>
+      <span><i class="swatch heel"></i>Heel</span>
+      <span><i class="swatch dist"></i>Distance mm</span>
     </div>
-    <div class="cols" aria-hidden="true"><span>Time</span><span>Air</span></div>
+    <canvas id="graph" aria-label="Ball FSR, heel FSR, and distance in millimetres over the last 5 seconds"></canvas>
+  </section>
+
+  <section class="panel">
+    <h2>Recent steps</h2>
+    <div class="cols"><span>Time</span><span>Air</span></div>
     <ul id="log"></ul>
-    <p id="empty" class="empty">No steps yet. Lift the shoe and set it back down.</p>
+    <p id="empty" class="help">No steps yet. Lift the shoe and set it back down.</p>
+  </section>
+
+  <section class="panel" aria-label="Ball and heel pressure, for comparison">
+    <h2>Pressure <span class="tag">for comparison</span></h2>
+    <div class="row"><span>Ball</span><div class="bar"><i id="ballBar" style="--c:var(--L)"></i></div><span class="num" id="ball">—</span></div>
+    <div class="row"><span>Heel</span><div class="bar"><i id="heelBar" style="--c:var(--R)"></i></div><span class="num" id="heel">—</span></div>
   </section>
 </main>
 <script type="module" src="footsteps.js"></script>

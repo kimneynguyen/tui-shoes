@@ -81,6 +81,170 @@ export class LaserSteps {
   }
 }
 
+// Three labeled traces, one time axis, five seconds. Ball and heel use the
+// FSR scale (0..4095). Distance uses millimetres, at least 0..800 so a normal
+// lift is visible, and the scale grows if a reading is farther.
+const GRAPH_MS = 5000;
+const FSR_SCALE = 4095;
+const DIST_FLOOR = 800;
+
+function createSensorGraph(canvas) {
+  const samples = [];
+  const ctx = canvas.getContext('2d');
+
+  function colors() {
+    const css = getComputedStyle(document.documentElement);
+    const read = (name, fallback) => css.getPropertyValue(name).trim() || fallback;
+    return {
+      ball: read('--L', '#3fd0c0'),
+      heel: read('--R', '#f5a54a'),
+      dist: read('--accent', '#a58bff'),
+      grid: read('--line', '#2a2f3a'),
+      mute: read('--mute', '#8d95a8'),
+      plot: read('--plot', '#0a0c10'),
+    };
+  }
+
+  function resize() {
+    const rect = canvas.getBoundingClientRect();
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const w = Math.max(1, Math.floor(rect.width * dpr));
+    const h = Math.max(1, Math.floor((rect.height || 232) * dpr));
+    if (canvas.width !== w || canvas.height !== h) {
+      canvas.width = w;
+      canvas.height = h;
+    }
+    return dpr;
+  }
+
+  function distScale() {
+    let max = DIST_FLOOR;
+    for (const s of samples) if (s.dist != null && s.dist > max) max = s.dist;
+    return Math.ceil(max / 100) * 100;
+  }
+
+  function draw() {
+    const dpr = resize();
+    const c = colors();
+    const w = canvas.width;
+    const h = canvas.height;
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, w, h);
+    ctx.fillStyle = c.plot;
+    ctx.fillRect(0, 0, w, h);
+    if (w < 20 || h < 20) return;
+
+    const labelW = 76 * dpr;
+    const axisH = 18 * dpr;
+    const padT = 8 * dpr;
+    const padR = 8 * dpr;
+    const plotL = labelW;
+    const plotW = Math.max(1, w - padR - plotL);
+    const plotT = padT;
+    const plotB = h - axisH;
+    const lanes = [
+      { name: 'Ball', color: c.ball, pick: (s) => s.ball, max: FSR_SCALE },
+      { name: 'Heel', color: c.heel, pick: (s) => s.heel, max: FSR_SCALE },
+      { name: 'Distance', color: c.dist, pick: (s) => s.dist, max: distScale(), unit: ' mm' },
+    ];
+    const gap = 6 * dpr;
+    const laneH = (plotB - plotT - gap * (lanes.length - 1)) / lanes.length;
+    const newest = samples.length ? samples[samples.length - 1].t : GRAPH_MS;
+    const oldest = newest - GRAPH_MS;
+    const font = `${11 * dpr}px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif`;
+    ctx.font = font;
+    ctx.lineJoin = 'round';
+    ctx.lineCap = 'round';
+
+    lanes.forEach((lane, i) => {
+      const top = plotT + i * (laneH + gap);
+      const bottom = top + laneH;
+      ctx.strokeStyle = c.grid;
+      ctx.lineWidth = dpr;
+      ctx.strokeRect(plotL + 0.5, top + 0.5, plotW - 1, laneH - 1);
+
+      let last = null;
+      for (let n = samples.length - 1; n >= 0; n--) {
+        const v = lane.pick(samples[n]);
+        if (v != null) { last = v; break; }
+      }
+      ctx.textAlign = 'left';
+      ctx.fillStyle = lane.color;
+      ctx.textBaseline = 'bottom';
+      ctx.fillText(lane.name, 8 * dpr, top + laneH / 2 - dpr);
+      ctx.fillStyle = c.mute;
+      ctx.textBaseline = 'top';
+      ctx.fillText(last == null ? '—' : `${last}${lane.unit || ''}`, 8 * dpr, top + laneH / 2 + dpr);
+
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(plotL, top, plotW, laneH);
+      ctx.clip();
+      ctx.strokeStyle = c.grid;
+      ctx.lineWidth = dpr;
+      for (let s = 0; s <= 5; s++) {
+        const x = plotL + (s / 5) * plotW;
+        ctx.beginPath();
+        ctx.moveTo(x, top);
+        ctx.lineTo(x, bottom);
+        ctx.stroke();
+      }
+      const yOf = (v) => {
+        const pad = 5 * dpr;
+        const frac = Math.max(0, Math.min(1, v / lane.max));
+        return (bottom - pad) - frac * (bottom - top - pad * 2);
+      };
+      const xOf = (t) => plotL + ((t - oldest) / GRAPH_MS) * plotW;
+      ctx.strokeStyle = lane.color;
+      ctx.fillStyle = lane.color;
+      ctx.lineWidth = 1.6 * dpr;
+      let run = [];
+      const flush = () => {
+        if (!run.length) return;
+        if (run.length === 1) {
+          ctx.beginPath();
+          ctx.arc(run[0].x, run[0].y, 1.8 * dpr, 0, Math.PI * 2);
+          ctx.fill();
+        } else {
+          ctx.beginPath();
+          ctx.moveTo(run[0].x, run[0].y);
+          for (let k = 1; k < run.length; k++) ctx.lineTo(run[k].x, run[k].y);
+          ctx.stroke();
+        }
+        run = [];
+      };
+      for (const sample of samples) {
+        const v = lane.pick(sample);
+        if (v == null) { flush(); continue; }
+        run.push({ x: xOf(sample.t), y: yOf(v) });
+      }
+      flush();
+      ctx.restore();
+    });
+
+    ctx.fillStyle = colors().mute;
+    ctx.textBaseline = 'top';
+    ctx.font = font;
+    for (let ago = 5; ago >= 0; ago--) {
+      const x = plotL + ((5 - ago) / 5) * plotW;
+      ctx.textAlign = ago === 5 ? 'left' : ago === 0 ? 'right' : 'center';
+      ctx.fillText(ago === 0 ? 'now' : `${ago}s`, x, plotB + 3 * dpr);
+    }
+  }
+
+  if (typeof ResizeObserver !== 'undefined') new ResizeObserver(() => draw()).observe(canvas);
+  draw();
+
+  return {
+    push(sample) {
+      samples.push(sample);
+      const cut = sample.t - GRAPH_MS;
+      while (samples.length && samples[0].t < cut) samples.shift();
+      draw();
+    },
+  };
+}
+
 function boot() {
   const $ = (id) => document.getElementById(id);
   const connectBtn = $('connect');
@@ -96,6 +260,22 @@ function boot() {
   const heelEl = $('heel');
   const logEl = $('log');
   const emptyEl = $('empty');
+  const dotEl = $('dot');
+  const ballBar = $('ballBar');
+  const heelBar = $('heelBar');
+  const distBar = $('distBar');
+  const upBar = $('upBar');
+  const liftBar = $('liftBar');
+  const graph = createSensorGraph($('graph'));
+
+  function setBar(el, frac) {
+    el.style.width = `${Math.max(0, Math.min(1, frac)) * 100}%`;
+  }
+
+  function setFoot(up) {
+    footEl.classList.toggle('up', up);
+    footEl.classList.toggle('down', !up);
+  }
 
   const counter = new LaserSteps();
   let device = null;
@@ -134,7 +314,11 @@ function boot() {
 
   function render(packet) {
     ballEl.textContent = String(packet.fsr);
-    if (packet.heel != null) heelEl.textContent = String(packet.heel);
+    setBar(ballBar, packet.fsr / FSR_SCALE);
+    if (packet.heel != null) {
+      heelEl.textContent = String(packet.heel);
+      setBar(heelBar, packet.heel / FSR_SCALE);
+    }
     const tofOk = (packet.flags & FLAG_TOF_OK) !== 0;
     const up = (packet.flags & FLAG_TOF_UP) !== 0;
     // A 20-byte packet still carries tofUp (flags are byte 2). Distance and
@@ -142,24 +326,32 @@ function boot() {
     if (!packet.complete) {
       if (tofOk || up) {
         footEl.textContent = up ? 'up' : 'down';
-        footEl.className = up ? 'up' : 'down';
+        setFoot(up);
+        setBar(upBar, up ? 1 : 0);
       }
       return;
     }
     if (!tofOk) {
       distEl.textContent = 'not ranging';
+      setBar(distBar, 0);
       footEl.textContent = '—';
-      footEl.className = '';
+      footEl.classList.remove('up', 'down');
+      setBar(upBar, 0);
     } else if (!packet.distMm) {
       distEl.textContent = 'no reading';
+      setBar(distBar, 0);
       footEl.textContent = up ? 'up' : 'down';
-      footEl.className = up ? 'up' : 'down';
+      setFoot(up);
+      setBar(upBar, up ? 1 : 0);
     } else {
       distEl.textContent = `${packet.distMm} mm`;
+      setBar(distBar, packet.distMm / DIST_FLOOR);
       footEl.textContent = up ? 'up' : 'down';
-      footEl.className = up ? 'up' : 'down';
+      setFoot(up);
+      setBar(upBar, up ? 1 : 0);
     }
     liftEl.textContent = `${packet.liftMs} ms`;
+    setBar(liftBar, packet.liftMs / 1000);
     liftNote.textContent = up ? 'in the air' : (packet.liftMs ? 'last lift' : '');
   }
 
@@ -178,6 +370,13 @@ function boot() {
       return;
     }
     render(packet);
+    dotEl.classList.add('live');
+    graph.push({
+      t: performance.now(),
+      ball: packet.fsr,
+      heel: packet.heel,
+      dist: packet.complete && packet.distMm ? packet.distMm : null,
+    });
     if (!packet.complete) {
       rateEl.textContent = '';
       setStatus(`${label} is connected, but the packet is ${packet.byteLength} bytes. Distance and lift time need all 26.`);
@@ -186,7 +385,7 @@ function boot() {
     if (counter.push(packet)) renderCount();
     const rate = noteRate(performance.now());
     setStatus(`Connected to ${label}`);
-    rateEl.textContent = `· ${rate}/s`;
+    rateEl.textContent = `${rate}/s`;
   }
 
   async function readFootLabel(service, advertised) {
@@ -203,6 +402,7 @@ function boot() {
 
   function onDisconnect() {
     connectBtn.textContent = 'Connect shoe';
+    dotEl.classList.remove('live');
     rateEl.textContent = '';
     rateStamps.length = 0;
     if (label) setStatus(`${label} disconnected. The step count is still here.`);
