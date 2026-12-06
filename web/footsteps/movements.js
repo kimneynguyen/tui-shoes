@@ -3,8 +3,8 @@
 //
 // The shoes (xiao_foot) already report, per foot: steps (with time in the air
 // before each), walk / run / still, spins, the pose (flat, tiptoe, heel, side,
-// sky) and one-foot events (stomp, toe tap, kick, shuffle). This file combines
-// both feet into the 15 movements and picks the ONE that plays.
+// sky) and events (the page uses the stomp). This file combines
+// both feet into the eight movements and picks the ONE that plays.
 (function (root) {
 'use strict';
 
@@ -34,63 +34,35 @@ const TUNING = {
 
   SPIN_TOGETHER_MS: 1200,       // both feet spinning this close together = one spin
 
-  EVENT_HOLD_MS: 900,           // a quick move (spin, jump, hop, kick, lunge, stomp, toe tap) stays "now" this long
+  EVENT_HOLD_MS: 900,           // a quick move (spin, jump, stomp) stays "now" this long
 
   // Jump with both feet: both in the air together, then both land together
   JUMP_LAND_TOGETHER_MS: 200,   // the two landings at most this far apart
   JUMP_MIN_AIR_MS: 120,         // both feet in the air together at least this long...
   JUMP_MAX_AIR_MS: 1000,        // ...and at most this long (longer = feet coming down from the sky pose, not a jump)
 
-  // One-foot jump: one laser leaves the floor and returns, the other stays down.
-  // Wait long enough to see whether the other foot lands too (that is a step, not a one-foot jump).
-  HOP_MIN_AIR_MS: 120,          // the foot was off the floor at least this long...
-  HOP_MAX_AIR_MS: 900,          // ...and at most this long
-  HOP_OTHER_UP_SLACK_MS: 120,   // the standing foot was already down this early in the lift
-  ONE_DECIDE_MS: 450,           // hold the landing this long; if the other foot lands, it is a step
-
-  // Skipping: hops that switch feet (step-hop, step-hop)
-  SKIP_WINDOW_MS: 1500,         // a hop on one foot, then a hop on the other within this long = skipping
-  SKIP_HOLD_MS: 1600,           // keeps skipping this long after each hop
-
-  // Giant step / lunge: a long step, then the back foot stays up on its toes
-  LUNGE_MIN_AIR_MS: 450,        // the stepping foot was in the air at least this long
-  LUNGE_HOLD_MS: 400,           // after landing, the back foot stays TIPTOE this long (and doesn't step)
-
-  // Dancer's pose: balance on one leg
+  // Dancer's pose: one laser stays on the floor, the other stays off it
   DANCER_HOLD_MS: 1500,         // one foot down and the other up, both for at least this long
 
-  // Both feet to the sky: lying down, both shoes pointing up and not pressed
-  SKY_HOLD_MS: 800,             // both shoes SKY pose and unloaded for this long
+  // Leg lift: both lasers off the floor and both gyros say the feet point up
+  SKY_HOLD_MS: 800,             // both shoes SKY pose and off the floor for this long
 
-  // Foot tilt (tiptoe forward, heel back, rolled sideways)
-  TILT_HOLD_MS: 500,            // a shoe in TIPTOE / HEEL / SIDE pose this long, while not walking...
-  TILT_QUIET_MS: 1200,          // ...and that foot hasn't stepped for this long
-
-  SHUFFLE_HOLD_MS: 900,         // keeps shuffling this long after each shuffle report from a shoe
-
-  OTHER_FOOT_DOWN_MS: 300,      // a stomp only counts if the other foot has been down this long (else it's a jump/hop landing)
+  OTHER_FOOT_DOWN_MS: 300,      // a stomp only counts if the other foot has been down this long (else it's a jump landing)
 
   TEST_STATE_MS: 2500,          // the Test button holds a lasting movement this long
 };
 
-// The 15 movements. kind 'state' = lasts while you do it (sound loops by default),
+// The eight movements. kind 'state' = lasts while you do it (sound loops by default),
 // 'event' = a quick move (sound plays once). feet 2 = needs both shoes connected.
 const MOVES = [
-  {key:'still',   n:1,  name:'Standing still', kind:'state', feet:1, how:'No other movement. Sound loops while you stand.'},
-  {key:'walk',    n:2,  name:'Walking',        kind:'state', feet:1, how:'Left and right landings taking turns. Each landing is the laser coming back to the floor.'},
-  {key:'run',     n:3,  name:'Running',        kind:'state', feet:1, how:'Landings at or above the run line on the step-rate graph.'},
-  {key:'spin',    n:4,  name:'Spin',           kind:'event', feet:1, how:'A full 360 turn, one or both feet.'},
-  {key:'jump',    n:5,  name:'Jump (both feet)', kind:'event', feet:2, how:'Both distance sensors leave the floor and come back together.'},
-  {key:'hop',     n:6,  name:'One-foot jump',  kind:'event', feet:2, how:'One distance sensor leaves the floor and comes back. The other stays down.'},
-  {key:'skip',    n:7,  name:'Skipping',       kind:'state', feet:2, how:'Hops that switch feet: step-hop, step-hop.'},
-  {key:'kick',    n:8,  name:'Karate kick',    kind:'event', feet:1, how:'A fast, hard swing of a foot in the air.'},
-  {key:'lunge',   n:9,  name:'Giant step / lunge', kind:'event', feet:2, how:'A long step, back foot stays up on its toes.'},
-  {key:'dancer',  n:10, name:"Dancer's pose",  kind:'state', feet:2, how:'Balance on one leg, other foot up.'},
-  {key:'stomp',   n:11, name:'Stomp',          kind:'event', feet:1, how:'A hard hit on the floor, other foot standing.'},
-  {key:'toetap',  n:12, name:'Toe tap',        kind:'event', feet:1, how:'Toes tap the floor 2+ times, heel down.'},
-  {key:'tilt',    n:13, name:'Foot tilt',      kind:'state', feet:1, how:'Tiptoe, heel back, or rolled sideways, held.'},
-  {key:'sky',     n:14, name:'Feet to the sky', kind:'state', feet:2, how:'Lying down, both shoes pointing up, not pressed.'},
-  {key:'shuffle', n:15, name:'Shuffle / slide', kind:'state', feet:1, how:'Sliding a foot along the floor without stepping.'},
+  {key:'still',   n:1, name:'Standing still', kind:'state', feet:1, how:'No other movement. Sound loops while you stand.'},
+  {key:'walk',    n:2, name:'Walking',        kind:'state', feet:1, how:'Left and right landings taking turns. Each landing is the laser coming back to the floor.'},
+  {key:'run',     n:3, name:'Running',        kind:'state', feet:1, how:'Landings at or above the run line on the step-rate graph.'},
+  {key:'spin',    n:4, name:'Spin',           kind:'event', feet:1, how:'A full 360 turn on the gyro, one or both feet.'},
+  {key:'stomp',   n:5, name:'Stomp',          kind:'event', feet:1, how:'A hard gyro hit as the laser sees the floor. The other foot stays down.'},
+  {key:'jump',    n:6, name:'Jump (both feet)', kind:'event', feet:2, how:'Both distance sensors leave the floor and come back together.'},
+  {key:'dancer',  n:7, name:"Dancer's pose",  kind:'state', feet:2, how:'One distance sensor stays on the floor. The other stays off it.'},
+  {key:'sky',     n:8, name:'Leg lift',       kind:'state', feet:2, how:'Both feet leave the floor and the gyros say they point up (feet in the sky).'},
 ];
 const MOVE = Object.fromEntries(MOVES.map(m => [m.key, m]));
 
@@ -129,9 +101,6 @@ class MovementDetector {
     this.eventUntil = -1e9;
     this.lastSpin = {t:-1e9, foot:null};
     this.pending = [];
-    this.lastHop = {L:-1e9, R:-1e9};
-    this.skipUntil = -1e9; this.skipWhy = '';
-    this.shuffleUntil = -1e9; this.shuffleWhy = '';
     this.forced = null;
     this.counts = Object.fromEntries(MOVES.map(m => [m.key, 0]));
   }
@@ -180,49 +149,11 @@ class MovementDetector {
       if (together >= T.JUMP_MIN_AIR_MS && together <= T.JUMP_MAX_AIR_MS){
         f.lastLand.used = ol.used = true;
         this._fire('jump', now, `both feet landed ${Math.round(now - ol.t)} ms apart, ${Math.round(together)} ms in the air together`);
-        return;
       }
     }
-    this.pending.push({kind:'land', id, t:now, air});
   }
 
-  _decidePending(now){
-    const T = this.T, keep = [];
-    for (const p of this.pending){
-      const f = this.feet[p.id], o = this.feet[OTHER[p.id]], name = FOOT_NAME[p.id];
-      if (p.kind === 'land'){
-        if (now - p.t < T.ONE_DECIDE_MS){ keep.push(p); continue; }   // wait: the other foot may still land (a step, or a jump already taken)
-        if (!f.lastLand || f.lastLand.t !== p.t || f.lastLand.used || !this.bothLive(now)) continue;
-        const takeoff = p.t - p.air;
-        const otherStayedDown = o.down && o.downSince <= takeoff + T.HOP_OTHER_UP_SLACK_MS;
-        const recentOther = o.lastLand && p.t > o.lastLand.t && p.t - o.lastLand.t < 1200;
-        const otherSince = o.lastLand && o.lastLand.t > p.t;
-        if (p.air >= T.HOP_MIN_AIR_MS && p.air <= T.HOP_MAX_AIR_MS && otherStayedDown && !recentOther && !otherSince) this._hop(p.id, p.t, p.air);
-        else if (p.air >= T.LUNGE_MIN_AIR_MS) keep.push({kind:'lunge', id:p.id, t:p.t, air:p.air});
-      } else if (p.kind === 'lunge'){
-        if (now - p.t < T.LUNGE_HOLD_MS){ keep.push(p); continue; }
-        if (!this.bothLive(now)) continue;
-        const stayed = f.down && f.lastLand && f.lastLand.t === p.t;
-        const backOnToes = o.pose === POSE_TIPTOE && o.poseSince <= now - T.LUNGE_HOLD_MS / 2;
-        const backStayed = !o.lastLand || o.lastLand.t < p.t;
-        if (stayed && backOnToes && backStayed && this.gait(now) === 'still')
-          this._fire('lunge', now, `${name} foot took a long step (${p.air} ms in the air), ${FOOT_NAME[o.id]} foot stayed on its toes`);
-      }
-    }
-    this.pending = keep;
-  }
-
-  _hop(id, now, air){
-    const T = this.T, other = OTHER[id];
-    if (now - this.lastHop[other] <= T.SKIP_WINDOW_MS){
-      if (now >= this.skipUntil) this.log(`skipping: ${FOOT_NAME[other]} hop, then ${FOOT_NAME[id]} hop`);
-      this.skipUntil = now + T.SKIP_HOLD_MS;
-      this.skipWhy = `hops switching feet (${FOOT_NAME[id]} just hopped, ${air} ms in the air)`;
-    } else {
-      this._fire('hop', now, `${FOOT_NAME[id]} foot left the ground (${air} ms) and landed, ${FOOT_NAME[other]} foot stayed down`);
-    }
-    this.lastHop[id] = now;
-  }
+  _decidePending(){}
 
   _spin(id, now){
     if (this.lastSpin.foot && this.lastSpin.foot !== id && now - this.lastSpin.t < this.T.SPIN_TOGETHER_MS){
@@ -234,29 +165,16 @@ class MovementDetector {
     this._fire('spin', now, `${FOOT_NAME[id]} foot turned 360`);
   }
 
-  // ---------- one-foot events from the shoe, checked against the other foot ----------
+  // ---------- stomp from the shoe, checked against the other foot ----------
   _footEvent(id, ev, now, d){
     const T = this.T, o = this.feet[OTHER[id]], both = this.bothLive(now);
     const name = FOOT_NAME[id], oname = FOOT_NAME[o.id], gait = this.gait(now);
     const ignore = why => this.log(`${name} ${EVENT_NAMES[ev] || ev} ignored: ${why}`);
     this.feet[id].lastEvent = ev;
-    if (ev === EVENT_STOMP){
-      if (both && !(o.down && now - o.downSince >= T.OTHER_FOOT_DOWN_MS)) return ignore(`${oname} foot was in the air too (a jump or hop landing)`);
-      if (gait === 'run') return ignore('running');
-      this._fire('stomp', now, `${name} foot hit the floor hard (${d.peakG ? d.peakG.toFixed(1) + ' g' : 'big hit'})`);
-    } else if (ev === EVENT_TOE_TAP){
-      if (both && !o.down) return ignore(`${oname} foot is in the air`);
-      if (gait !== 'still') return ignore(gait === 'run' ? 'running' : 'walking');
-      this._fire('toetap', now, `${name} toes tapped`);
-    } else if (ev === EVENT_KICK){
-      if (both && !o.down) return ignore(`${oname} foot is in the air too (a jump?)`);
-      if (gait === 'run') return ignore('running');
-      this._fire('kick', now, `${name} foot swung fast in the air`);
-    } else if (ev === EVENT_SHUFFLE){
-      if (gait !== 'still') return ignore(gait === 'run' ? 'running' : 'walking');
-      this.shuffleUntil = now + T.SHUFFLE_HOLD_MS;
-      this.shuffleWhy = `${name} foot sliding along the floor`;
-    }
+    if (ev !== EVENT_STOMP) return;
+    if (both && !(o.down && now - o.downSince >= T.OTHER_FOOT_DOWN_MS)) return ignore(`${oname} foot was in the air too (a jump landing)`);
+    if (gait === 'run') return ignore('running');
+    this._fire('stomp', now, `${name} foot hit the floor hard (${d.peakG ? d.peakG.toFixed(1) + ' g' : 'big hit'})`);
   }
 
   // ---------- walking / running: feet taking turns ----------
@@ -269,11 +187,7 @@ class MovementDetector {
       return;
     }
     const turn = otherFoot && !last.together && gap <= T.TURN_MAX_MS;
-    if (turn){
-      this.turns.push(t);
-      // the other foot landed too: that first isolated landing was a step, not a one-foot jump
-      if (this.current.key === 'hop') this.eventUntil = -1e9;
-    }
+    if (turn) this.turns.push(t);
     this.lastStep = {foot:id, t, turn, together:false};
     while (this.turns.length && this.turns[0] < t - T.TURN_WINDOW_MS) this.turns.shift();
   }
@@ -335,27 +249,15 @@ class MovementDetector {
     if (this.forced && now < this.forced.until) return [this.forced.key, 'test button'];
     if (both){
       const sky = f => !f.down && f.pose === POSE_SKY && now - f.poseSince >= T.SKY_HOLD_MS && now - f.upSince >= T.SKY_HOLD_MS;
-      if (sky(L) && sky(R)) return ['sky', 'both shoes pointing up and not pressed'];
+      if (sky(L) && sky(R)) return ['sky', 'both feet up and pointing at the sky'];
       for (const [a, b] of [[L, R], [R, L]]){
-        if (a.down && now - a.downSince >= T.DANCER_HOLD_MS && !b.down && now - b.upSince >= T.DANCER_HOLD_MS && b.pose !== POSE_SKY)
+        if (a.down && now - a.downSince >= T.DANCER_HOLD_MS && !b.down && now - b.upSince >= T.DANCER_HOLD_MS)
           return ['dancer', `balancing on the ${FOOT_NAME[a.id]} foot, ${FOOT_NAME[b.id]} foot up`];
       }
     }
-    if (now < this.skipUntil) return ['skip', this.skipWhy];
-    if (now < this.shuffleUntil) return ['shuffle', this.shuffleWhy];
     const g = this.gait(now);
     if (g === 'run') return ['run', `fast steps (${Math.round(this.rates(now).used)} steps/min, running from ${this.T.RUN_SPM})`];
     if (g === 'walk') return ['walk', `${Math.round(this.rates(now).used)} steps/min` + (this.usingTurns(now) ? `, feet taking turns (${this.recentTurns(now)} in 3 s)` : '')];
-    for (const f of [L, R]){
-      if (!this.isLive(f.id, now)) continue;
-      const tilted = f.pose === POSE_TIPTOE || f.pose === POSE_HEEL || f.pose === POSE_SIDE;
-      const quiet = !f.lastLand || now - f.lastLand.t >= T.TILT_QUIET_MS;
-      if (tilted && quiet && now - f.poseSince >= T.TILT_HOLD_MS) {
-        const what = {[POSE_TIPTOE]:'on tiptoe', [POSE_HEEL]:'on the heel, toes up', [POSE_SIDE]:'rolled sideways'}[f.pose];
-        const angle = f.d ? ` (pitch ${f.d.pitch}°, roll ${f.d.roll}°)` : '';
-        return ['tilt', `${FOOT_NAME[f.id]} foot ${what}${angle}`];
-      }
-    }
     return ['still', 'no other movement'];
   }
 

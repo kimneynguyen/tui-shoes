@@ -183,7 +183,7 @@ pre.log{background:#07080b;border:1px solid var(--line);border-radius:8px;height
   </section>
 
   <section class="panel full" id="slotsPanel">
-    <h2>The 15 movement sounds <span class="tag">drop an audio file on a slot (or several files on this box, named like <code>05-jump.wav</code>)</span></h2>
+    <h2>The 8 movement sounds <span class="tag">drop an audio file on a slot (or several files on this box, named like <code>06-jump.wav</code>)</span></h2>
     <div class="slots" id="slots"></div>
   </section>
 
@@ -195,14 +195,14 @@ pre.log{background:#07080b;border:1px solid var(--line);border-radius:8px;height
     <label class="chk"><input type="checkbox" id="beepEmpty"> Beep for empty slots (a test tone, so you can hear what's detected before you have sounds)</label>
     <label class="chk"><input type="checkbox" id="requireTurns"> Walking needs both feet to take turns (left, right, left...) when both shoes are connected</label>
     <div class="btns"><button class="small" id="clearAll">Remove all dropped sounds</button></div>
-    <p class="help">Only one movement sound plays at a time. A new movement cuts the old sound. Quick moves (spin, jump, one-foot jump, kick, lunge, stomp, toe tap) play once; lasting ones (still, walk, run, skip, dancer's pose, tilt, sky, shuffle) loop while you keep doing them. Change that with each slot's <b>loop</b> box.</p>
+    <p class="help">Only one movement sound plays at a time. A new movement cuts the old sound. Quick moves (spin, stomp, jump) play once; lasting ones (still, walk, run, dancer's pose, leg lift) loop while you keep doing them. Change that with each slot's <b>loop</b> box.</p>
   </section>
 
   <section class="panel">
     <h2>Adding your sounds</h2>
     <div class="help">
       <p><b>Drag and drop</b> an audio file (WAV, MP3, OGG, M4A) onto a slot, or click <b>Choose</b>. Dropped sounds are saved in this browser and come back next time.</p>
-      <p><b>Or a folder:</b> put files in <code>sampler/sounds/</code> named by number and movement, e.g. <code>01-still.mp3</code>, <code>05-jump.wav</code>, <code>12-toetap.ogg</code>. They load when the page opens. A dropped sound wins over the folder.</p>
+      <p><b>Or a folder:</b> put files in <code>sampler/sounds/</code> named by number and movement, e.g. <code>01-still.mp3</code>, <code>06-jump.wav</code>, <code>08-sky.ogg</code>. They load when the page opens. A dropped sound wins over the folder.</p>
       <p><b>Test</b> on a slot pretends that movement happened, so you can try sounds without the shoes. Slots marked <span class="two">both shoes</span> are only detected with both shoes connected.</p>
     </div>
   </section>
@@ -544,7 +544,7 @@ function buildPlay(){
         <span>Off the floor</span><b id="plift${id}">-</b>
         <span>Foot down</span><b><span class="lamp" id="pdown${id}"></span></b>
         <span>Tilt (pitch / roll)</span><b id="ptilt${id}">-</b>
-        <span>Last one-foot event</span><b id="pev${id}">-</b>
+        <span>Last event</span><b id="pev${id}">-</b>
         <span>Air time before last step</span><b id="pair${id}">-</b>
         <span>Steps / spins</span><b id="pcount${id}">-</b>
       </div>`;
@@ -819,7 +819,7 @@ function setStatus(t){ $('status').textContent = t; statusMsgUntil = performance
 function updateStatus(){
   if (performance.now() < statusMsgUntil) return;
   const live = ['L','R'].filter(id => isLive(feet[id])).map(id => FOOT_NAME[id]);
-  $('status').textContent = (live.length === 2 ? 'Both shoes live. ' : live.length ? `${live[0]} shoe live (connect both for jump, hop, skip, lunge, dancer's pose, sky). ` : 'No shoes live: use the Test buttons. ') +
+  $('status').textContent = (live.length === 2 ? 'Both shoes live. ' : live.length ? `${live[0]} shoe live (connect both for jump, dancer's pose, and leg lift). ` : 'No shoes live: use the Test buttons. ') +
     (!started ? 'Press Start sound.' : 'Sound on.');
 }
 setInterval(() => { for (const id of ['L','R']){ feet[id].rate = feet[id].pkts; feet[id].pkts = 0; } updateStatus(); }, 1000);
