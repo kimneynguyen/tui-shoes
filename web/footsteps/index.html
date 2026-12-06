@@ -3,80 +3,1049 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="color-scheme" content="dark">
-<title>Shoe moves</title>
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Ccircle cx='8' cy='8' r='4' fill='%23e9ebf1'/%3E%3C/svg%3E">
-<link rel="stylesheet" href="footsteps.css">
+<title>Sound Effect Shoes</title>
+<link rel="icon" href="data:,">
+<style>
+:root{--bg:#0e1014;--panel:#171a21;--line:#2a2f3a;--text:#e9ebf1;--mute:#8d95a8;--L:#3fd0c0;--R:#f5a54a;--accent:#a58bff;--ok:#4cc38a;--bad:#f5554a;
+  --still:#6b7280;--walk:#4cc38a;--run:#f5554a;--spin:#a58bff}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:14px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+header{display:flex;flex-wrap:wrap;gap:10px;align-items:center;padding:14px 20px;border-bottom:1px solid var(--line)}
+h1{font-size:18px;margin:0 14px 0 0;letter-spacing:.02em}
+button,select,input[type=text]{background:#252a35;color:var(--text);border:1px solid var(--line);border-radius:8px;padding:7px 12px;font:inherit}
+button{cursor:pointer}
+button:hover{border-color:var(--accent)}
+button.primary{background:var(--accent);border-color:var(--accent);color:#14111f;font-weight:650}
+button.L{border-color:var(--L)} button.R{border-color:var(--R)}
+button.small{padding:3px 9px;font-size:12px}
+.tabs{display:flex;gap:4px;background:#0a0c10;border:1px solid var(--line);border-radius:10px;padding:3px}
+.tabs button{border:0;background:transparent;padding:6px 14px}
+.tabs button.on{background:#252a35}
+.status{color:var(--mute);font-size:13px;margin-left:auto}
+main,.monitor{display:grid;grid-template-columns:1fr 1fr;gap:14px;padding:14px 20px 40px;max-width:1320px;margin:0 auto}
+.hidden{display:none!important}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px 16px}
+.full{grid-column:1/-1}
+@media(max-width:860px){main,.monitor{grid-template-columns:1fr}.status{margin-left:0;width:100%}}
+h2{margin:0 0 10px;font-size:15px;display:flex;align-items:center;gap:8px}
+h3{margin:0 0 6px;font-size:12px;color:var(--mute);text-transform:uppercase;letter-spacing:.08em}
+.tag{font-size:12px;color:var(--mute);font-weight:400;margin-left:auto}
+.dot{width:9px;height:9px;border-radius:50%;background:#4a4f5c;display:inline-block;flex:none}
+.dot.live{background:var(--ok);box-shadow:0 0 8px var(--ok)}
+.row{display:grid;grid-template-columns:92px 1fr 64px;gap:10px;align-items:center;margin:5px 0}
+.bar{height:12px;background:#0a0c10;border-radius:6px;overflow:hidden;position:relative}
+.bar i{position:absolute;top:0;bottom:0;left:0;width:0;background:var(--c,var(--accent));border-radius:6px}
+.bar.signed:after{content:"";position:absolute;left:50%;top:0;bottom:0;width:1px;background:#3a404d}
+.num{font-variant-numeric:tabular-nums;color:var(--mute);text-align:right;font-size:12px}
+.btns{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.help{color:var(--mute);font-size:13px}
+.help kbd,.help code{background:#252a35;border:1px solid var(--line);border-radius:4px;padding:1px 5px;color:var(--text);font-size:12px}
+.badge{display:inline-block;padding:3px 10px;border-radius:999px;font-weight:700;font-size:12px;letter-spacing:.06em;background:var(--still);color:#0e1014}
+.badge.s0{background:var(--still)}.badge.s1{background:var(--walk)}.badge.s2{background:var(--run)}.badge.s3{background:var(--spin)}
+.badge.big{font-size:22px;padding:6px 18px}
+.lamp{display:inline-block;width:10px;height:10px;border-radius:50%;background:#3a404d;vertical-align:middle}
+.lamp.on{background:var(--ok);box-shadow:0 0 6px var(--ok)}
+.lamp.bad{background:var(--bad)}
+/* play view */
+.now{display:grid;grid-template-columns:1.6fr 1fr;gap:20px;align-items:center}
+@media(max-width:860px){.now{grid-template-columns:1fr}}
+.label{font-size:12px;color:var(--mute);text-transform:uppercase;letter-spacing:.08em;margin-bottom:4px}
+.nowMove{font-size:34px;font-weight:750;letter-spacing:.01em}
+.nowMove .n{color:var(--mute);font-weight:500;margin-right:10px}
+.slots{display:grid;grid-template-columns:repeat(5,1fr);gap:10px}
+@media(max-width:1100px){.slots{grid-template-columns:repeat(3,1fr)}}
+@media(max-width:700px){.slots{grid-template-columns:repeat(2,1fr)}}
+.slot{background:#0f1217;border:2px dashed var(--line);border-radius:12px;padding:10px 11px;display:flex;flex-direction:column;gap:5px;transition:border-color .2s,box-shadow .2s}
+.slot.filled{border-style:solid}
+.slot.on{border-color:var(--accent);border-style:solid;box-shadow:0 0 18px rgba(165,139,255,.35)}
+.slot.drag{border-color:var(--ok);background:#13201a}
+.slot .top{display:flex;align-items:baseline;gap:7px}
+.slot .n{font-size:12px;color:var(--mute);font-variant-numeric:tabular-nums}
+.slot .name{font-weight:650}
+.slot .kind{margin-left:auto;font-size:11px;color:var(--mute);white-space:nowrap}
+.slot .how{font-size:12px;color:var(--mute);min-height:34px}
+.slot .file{font-size:12px;color:var(--text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.slot .file.empty{color:var(--mute);font-style:italic}
+.slot .opts{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--mute)}
+.slot .opts input[type=range]{flex:1;min-width:0}
+.slot input[type=file]{display:none}
+.slot .count{font-size:11px;color:var(--mute);margin-left:auto}
+.two{color:#f2c94c}
+.footrow{display:flex;align-items:center;gap:10px;margin:6px 0;flex-wrap:wrap}
+.flash{position:fixed;inset:0;pointer-events:none;background:radial-gradient(circle,rgba(165,139,255,.30),transparent 70%);opacity:0;transition:opacity .5s}
+.flash.on{opacity:1;transition:none}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:3px 12px;font-size:13px}
+.kv b{font-weight:600;font-variant-numeric:tabular-nums;text-align:right}
+label.chk{display:block;margin:8px 0}
+/* step-rate graph */
+.rateTop{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin-bottom:8px}
+.rateTop .badge{min-width:64px;text-align:center}
+.rateNums{display:flex;gap:14px;font-size:13px;color:var(--mute);font-variant-numeric:tabular-nums}
+.rateNums b{color:var(--text);font-weight:650}
+.rateCtl{display:flex;align-items:center;gap:8px;margin-left:auto;font-size:13px;color:var(--mute)}
+.rateCtl input[type=range]{width:170px}
+canvas#rateCv{width:100%;height:230px;background:#0a0c10;border-radius:8px;display:block;touch-action:none}
+.pressTop{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-bottom:8px}
+@media(max-width:700px){.pressTop{grid-template-columns:1fr}}
+.pressFoot{display:flex;align-items:center;gap:12px;background:#0f1217;border:1px solid var(--line);border-radius:10px;padding:8px 12px}
+.pressFoot .big{font-size:30px;font-weight:750;font-variant-numeric:tabular-nums;min-width:78px;text-align:right}
+.pressFoot .bar{flex:1;height:16px}
+.pressFoot .sub{display:block;font-size:11px;color:var(--mute);font-variant-numeric:tabular-nums;white-space:nowrap;margin-top:2px}
+.pressFoot .pressRate{font-size:13px;color:var(--mute);white-space:nowrap}
+.pressFoot .pressRate b{font-size:20px;color:var(--text);font-variant-numeric:tabular-nums;display:inline-block;min-width:34px;text-align:right}
+.pressFoot .pressRate .badge{margin-left:4px;font-size:11px;padding:2px 8px}
+canvas#pressCv{width:100%;height:200px;background:#0a0c10;border-radius:8px;display:block}
+/* monitor */
+.monfoot .comps{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+@media(max-width:600px){.monfoot .comps{grid-template-columns:1fr}}
+.comp{background:#0f1217;border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+.comp.wide{grid-column:1/-1}
+.comp.off{opacity:.45}
+.comp .row{grid-template-columns:62px 1fr 52px;margin:3px 0;font-size:13px}
+canvas.plot{width:100%;height:150px;background:#0a0c10;border-radius:8px;display:block}
+.legend{display:flex;flex-wrap:wrap;gap:12px;font-size:12px;color:var(--mute);margin-top:6px}
+.legend label{cursor:pointer}
+.legend i{display:inline-block;width:10px;height:3px;vertical-align:middle;margin-right:4px}
+.consolebar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:8px;font-size:13px}
+.consolebar label{color:var(--mute)}
+pre.log{background:#07080b;border:1px solid var(--line);border-radius:8px;height:340px;overflow:auto;margin:0;padding:8px 10px;
+  font:12px/1.5 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;color:#cfd3dc;white-space:pre}
+.sendrow{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:8px}
+.sendrow input[type=text]{flex:1;min-width:140px;font-family:ui-monospace,Menlo,monospace}
+.popped{padding:30px;text-align:center;color:var(--mute)}
+</style>
 </head>
 <body>
 <header>
-  <h1>Shoe moves <span>laser + gyro</span></h1>
-  <button class="L" id="connectL" type="button">Connect left</button>
-  <button class="R" id="connectR" type="button">Connect right</button>
-  <button id="reset" type="button">Reset count</button>
-  <div class="status" id="status" role="status">Not connected.</div>
+  <h1>Sound Effect Shoes</h1>
+  <button class="primary" id="startBtn">Start sound</button>
+  <button class="L" id="bleL">Connect Left shoe</button>
+  <button class="R" id="bleR">Connect Right shoe</button>
+  <a href="gyro.html" style="color:var(--accent);font-size:13px">Gyro test page</a>
+  <button id="usbBtn" title="Plug a shoe's XIAO straight into this laptop to test without Bluetooth">USB</button>
+  <nav class="tabs"><button data-tab="play" class="on">Play</button><button data-tab="monitor">Monitor</button></nav>
+  <div class="status" id="status">Not connected. Use the Test buttons, or connect a shoe.</div>
 </header>
 
-<main>
-  <section class="panel full">
-    <h2><span class="dot" id="dot"></span> Move <span class="tag" id="rate"></span></h2>
-    <div class="moves">
-      <p class="move walk" id="m-walk">walking</p>
-      <p class="move run" id="m-run">running</p>
-      <p class="move jump" id="m-jump">jump</p>
-      <p class="move one" id="m-one">one-foot jump</p>
+<!-- ===================== PLAY ===================== -->
+<main id="playView">
+  <section class="panel full now">
+    <div>
+      <div class="label">Movement now</div>
+      <div class="nowMove" id="nowMove"><span class="n">1</span>Standing still</div>
+      <div class="help" id="nowWhy">-</div>
     </div>
-    <p class="move-now" id="moveNow" aria-live="polite"></p>
-    <p class="help">Walking and running are the feet landing in turn. A jump is both feet leaving and coming back. A one-foot jump is only one foot leaving. Each shoe learns the floor distance on its own while it sits on the floor.</p>
+    <div>
+      <div class="label">Sound</div>
+      <div id="nowSound" style="font-weight:650">-</div>
+      <div class="row" style="grid-template-columns:70px 1fr 48px;margin-top:8px"><span class="help">Volume</span><input type="range" id="masterVol" min="0" max="100"><span class="num" id="masterVolN"></span></div>
+    </div>
+  </section>
+
+  <section class="panel full" id="pressPanel">
+    <h2>Distance <span class="tag">millimetres from the floor, every packet, last 10 s. The trace rises as that shoe leaves the ground.</span></h2>
+    <div class="pressTop">
+      <div class="pressFoot" id="pressL">
+        <span style="color:var(--L);font-weight:700;width:44px">Left</span>
+        <span class="big" id="pressNL">-</span>
+        <div class="bar"><i id="pressBarL" style="--c:var(--L)"></i></div>
+        <span class="lamp" id="pressDownL" title="foot down (the laser sees the floor)"></span>
+        <span class="pressRate"><b id="pressSpmL">-</b> steps/min <span class="badge s0" id="pressZoneL">-</span>
+          <span class="sub" id="pressSubL">not connected</span></span>
+      </div>
+      <div class="pressFoot" id="pressR">
+        <span style="color:var(--R);font-weight:700;width:44px">Right</span>
+        <span class="big" id="pressNR">-</span>
+        <div class="bar"><i id="pressBarR" style="--c:var(--R)"></i></div>
+        <span class="lamp" id="pressDownR" title="foot down (the laser sees the floor)"></span>
+        <span class="pressRate"><b id="pressSpmR">-</b> steps/min <span class="badge s0" id="pressZoneR">-</span>
+          <span class="sub" id="pressSubR">not connected</span></span>
+      </div>
+    </div>
+    <canvas id="pressCv"></canvas>
+    <p class="help" style="margin:6px 0 0">The number and the trace are the distance in millimetres as it arrives (25 times a second), so a foot lifting and how long it stays up both show. Shaded = the laser counts the foot as down on the floor; a tick on the top edge = a counted landing. Next to it: that foot's step rate, an average of its last 4 gaps between landings (leaving out the longest and shortest), times 2 so it's on the same scale as the lines on the step-rate graph. It holds steady between steps and only falls when the next step is clearly late. The label says where that number falls; the movement itself is decided on both feet together (see the badge on the step-rate graph).</p>
+  </section>
+
+  <section class="panel full" id="ratePanel">
+    <h2>Step rate <span class="tag">from the distance sensors, last 30 s. Drag the red run line (or use the slider) to set where running starts.</span></h2>
+    <div class="rateTop">
+      <span class="badge big s0" id="rateState">STILL</span>
+      <div class="rateNums">
+        <span><i style="display:inline-block;width:12px;height:3px;background:var(--L);vertical-align:middle"></i> left distance <b id="ratePL">-</b> &middot; <b id="rateL">0</b>/min</span>
+        <span><i style="display:inline-block;width:12px;height:3px;background:var(--R);vertical-align:middle"></i> right distance <b id="ratePR">-</b> &middot; <b id="rateR">0</b>/min</span>
+        <span><i style="display:inline-block;width:12px;height:3px;background:#fff;vertical-align:middle"></i> both feet <b id="rateB">0</b> steps/min</span>
+      </div>
+      <div class="rateCtl">Run from <input type="range" id="runSpm" min="100" max="220" step="1"> <b id="runSpmN" style="color:var(--text);min-width:30px"></b> steps/min
+        <button class="small" id="runSpmReset" title="back to 150">Reset</button></div>
+    </div>
+    <canvas id="rateCv"></canvas>
+    <p class="help" style="margin:6px 0 0">Small ticks under the lines are the landings each shoe counted (one each time its distance sensor comes back to the floor, left above, right below). The rate needs 2 landings of a foot within 2 s, so a single landing shows a tick but no line yet. Steps per minute counting both feet (people walk at about 100-120 and run at 150-180). Left and right are each foot's own rate &times; 2, so all three lines use the same scale. With one shoe connected, its line decides. Under <span style="color:var(--walk)">walk</span> it's still, above the red line it's running (and it has to drop <span id="runHyst"></span> under the line to go back to walking).</p>
+  </section>
+
+  <section class="panel full" id="slotsPanel">
+    <h2>The 15 movement sounds <span class="tag">drop an audio file on a slot (or several files on this box, named like <code>05-jump.wav</code>)</span></h2>
+    <div class="slots" id="slots"></div>
+  </section>
+
+  <section class="panel" id="footL"></section>
+  <section class="panel" id="footR"></section>
+
+  <section class="panel">
+    <h2>Settings</h2>
+    <label class="chk"><input type="checkbox" id="beepEmpty"> Beep for empty slots (a test tone, so you can hear what's detected before you have sounds)</label>
+    <label class="chk"><input type="checkbox" id="requireTurns"> Walking needs both feet to take turns (left, right, left...) when both shoes are connected</label>
+    <div class="btns"><button class="small" id="clearAll">Remove all dropped sounds</button></div>
+    <p class="help">Only one movement sound plays at a time. A new movement cuts the old sound. Quick moves (spin, jump, one-foot jump, kick, lunge, stomp, toe tap) play once; lasting ones (still, walk, run, skip, dancer's pose, tilt, sky, shuffle) loop while you keep doing them. Change that with each slot's <b>loop</b> box.</p>
   </section>
 
   <section class="panel">
-    <h2><span class="dot L" id="dotL"></span> Left <span class="tag" id="rateL"></span></h2>
-    <div class="row"><span>Distance</span><div class="bar"><i id="distBarL" style="--c:var(--L)"></i></div><span class="num" id="distL">—</span></div>
-    <div class="row"><span>tofUp</span><div class="bar"><i id="upBarL" style="--c:var(--L)"></i></div><span class="num" id="footL">—</span></div>
-    <div class="row"><span>Lift time</span><div class="bar"><i id="liftBarL" style="--c:var(--L)"></i></div><span class="num"><span id="liftL">—</span><span id="liftNoteL"></span></span></div>
-    <p class="count" id="countL" aria-live="polite">0</p>
-    <p class="help">MusicShoe-L, a0:f2:62:77:82:ae. A step is this foot leaving the floor and coming back.</p>
-  </section>
-
-  <section class="panel">
-    <h2><span class="dot R" id="dotR"></span> Right <span class="tag" id="rateR"></span></h2>
-    <div class="row"><span>Distance</span><div class="bar"><i id="distBarR" style="--c:var(--R)"></i></div><span class="num" id="distR">—</span></div>
-    <div class="row"><span>tofUp</span><div class="bar"><i id="upBarR" style="--c:var(--R)"></i></div><span class="num" id="footR">—</span></div>
-    <div class="row"><span>Lift time</span><div class="bar"><i id="liftBarR" style="--c:var(--R)"></i></div><span class="num"><span id="liftR">—</span><span id="liftNoteR"></span></span></div>
-    <p class="count" id="countR" aria-live="polite">0</p>
-    <p class="help">MusicShoe-R. A step is this foot leaving the floor and coming back.</p>
-  </section>
-
-  <section class="panel full">
-    <h2>Sensors <span class="tag">5 seconds</span></h2>
-    <div class="legend">
-      <span><i class="swatch dist"></i>Distance</span>
-      <span><i class="swatch pitch"></i>Pitch</span>
-      <span><i class="swatch roll"></i>Roll</span>
-      <span><i class="swatch yaw"></i>Yaw</span>
-      <span><i class="swatch gyro"></i>Gyro</span>
-      <span><i class="swatch g"></i>Peak g</span>
+    <h2>Adding your sounds</h2>
+    <div class="help">
+      <p><b>Drag and drop</b> an audio file (WAV, MP3, OGG, M4A) onto a slot, or click <b>Choose</b>. Dropped sounds are saved in this browser and come back next time.</p>
+      <p><b>Or a folder:</b> put files in <code>sampler/sounds/</code> named by number and movement, e.g. <code>01-still.mp3</code>, <code>05-jump.wav</code>, <code>12-toetap.ogg</code>. They load when the page opens. A dropped sound wins over the folder.</p>
+      <p><b>Test</b> on a slot pretends that movement happened, so you can try sounds without the shoes. Slots marked <span class="two">both shoes</span> are only detected with both shoes connected.</p>
     </div>
-    <div class="graphs">
-      <div>
-        <h3>Left</h3>
-        <canvas class="graph" id="graphL" aria-label="Left shoe distance, pitch, roll, yaw, gyro rate, and peak acceleration over the last 5 seconds"></canvas>
-      </div>
-      <div>
-        <h3>Right</h3>
-        <canvas class="graph" id="graphR" aria-label="Right shoe distance, pitch, roll, yaw, gyro rate, and peak acceleration over the last 5 seconds"></canvas>
-      </div>
-    </div>
-  </section>
-
-  <section class="panel full">
-    <h2>Recent steps</h2>
-    <div class="cols"><span>Foot</span><span>Time</span><span>Air</span></div>
-    <ul id="log"></ul>
-    <p id="empty" class="help">No steps yet. Lift a shoe and set it back down.</p>
   </section>
 </main>
-<script type="module" src="footsteps.js"></script>
+
+<!-- ===================== MONITOR ===================== -->
+<div id="monitorHome" class="hidden">
+  <div class="popped hidden" id="poppedNote">The monitor is open in its own window. <button id="bringBack">Bring it back here</button></div>
+  <section class="monitor" id="monitor">
+    <div class="full" style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
+      <h2 style="margin:0">Monitor</h2>
+      <span class="help">Every input from every part of both shoes, live. Grey boxes are parts that aren't sending.</span>
+      <button id="popBtn" style="margin-left:auto">Open in its own window</button>
+    </div>
+    <div id="monL"></div>
+    <div id="monR"></div>
+    <section class="panel full">
+      <h2>Serial monitor <span class="tag">Bluetooth packets, USB lines, and every movement the app detected (and why)</span></h2>
+      <div class="consolebar">
+        <label>Show <select id="logShow"><option value="all">everything</option><option value="L">left shoe</option><option value="R">right shoe</option><option value="events">movements only</option></select></label>
+        <label>Data lines <select id="logRate"><option value="all">every one</option><option value="5">5 per second</option><option value="none">none</option></select></label>
+        <label><input type="checkbox" id="logPause"> pause</label>
+        <label><input type="checkbox" id="logScroll" checked> autoscroll</label>
+        <button class="small" id="logClear">Clear</button>
+        <button class="small" id="logSave">Save log</button>
+      </div>
+      <pre class="log" id="log"></pre>
+      <div class="sendrow">
+        <select id="sendFoot"><option value="any">USB shoe</option><option value="L">Left (USB)</option><option value="R">Right (USB)</option></select>
+        <input type="text" id="sendText" placeholder="type a key for the XIAO, e.g. h, then Enter">
+        <button id="sendBtn">Send</button>
+      </div>
+      <div class="sendrow">
+        <span class="help">Debug keys:</span>
+        <button class="small" data-cmd="0" title="the line the app reads">0 app</button>
+        <button class="small" data-cmd="1">1 distance</button>
+        <button class="small" data-cmd="2">2 gyro</button>
+        <button class="small" data-cmd="3">3 steps</button>
+        <button class="small" data-cmd="4">4 spin</button>
+        <button class="small" data-cmd="5">5 state</button>
+        <button class="small" data-cmd="6">6 Bluetooth</button>
+        <button class="small" data-cmd="7">7 movements</button>
+        <button class="small" data-cmd="c" title="shoe flat on the floor and still">c gyro offset + flat</button>
+        <button class="small" data-cmd="h">h help</button>
+      </div>
+      <p class="help">Keys only reach a XIAO plugged in by USB (Bluetooth only goes shoe to laptop). The boxes above update in key 0 (app) mode. Close this page before using the Arduino Serial Monitor, since only one program can open the USB port.</p>
+    </section>
+  </section>
+</div>
+<div class="flash" id="flash"></div>
+
+<script src="movements.js"></script>
+<script>
+// ===================== constants =====================
+const SERVICE_UUID = '7b1e0001-5d2c-4c3b-9a41-50a1c5717e00';   // must match xiao_foot.ino
+const DATA_UUID    = '7b1e0002-5d2c-4c3b-9a41-50a1c5717e00';
+const FOOT_UUID    = '7b1e0003-5d2c-4c3b-9a41-50a1c5717e00';   // reads "L" or "R"
+const { MOVES, MOVE, MovementDetector, GAIT_NAMES, POSE_NAMES, EVENT_NAMES } = window.Moves;
+const LIVE_MS = Moves.TUNING.LIVE_MS;
+const PLOT_MS = 10000;
+const LOG_MAX = 4000;
+const FOOT_NAME = {L:'Left', R:'Right'};
+
+// Sounds in a folder: sampler/sounds/<number>-<key>.<ext>, e.g. sounds/05-jump.wav
+const SOUND_FOLDER = 'sounds/';
+const SOUND_EXTS = ['mp3', 'wav', 'ogg', 'm4a'];
+const soundFileBase = m => `${String(m.n).padStart(2, '0')}-${m.key}`;
+
+function load(k, d){ try{ const v = localStorage.getItem('ses_'+k); return v ? JSON.parse(v) : d; }catch(e){ return d; } }
+function save(k, v){ try{ localStorage.setItem('ses_'+k, JSON.stringify(v)); }catch(e){} }
+const clamp = (v,a,b) => Math.min(b, Math.max(a, v));
+const $ = id => document.getElementById(id);
+
+// ===================== movement detection (sampler/movements.js) =====================
+const det = new MovementDetector({ requireTurns: load('requireTurns', true), onLog: text => logEvent(null, text) });
+
+// ===================== feet (for the display) =====================
+function emptyData(){ return {state:0, spins:0, flags:0, spinPct:0, steps:0, stepMs:0, pitch:0, roll:0, peakG:0, gyro:0, yaw:0, event:0, events:0, pose:0, air10:0, move:0, distMm:0, liftMs:0}; }
+function mkFoot(id){ return { id, d:emptyData(), src:'', lastLive:0, pkts:0, rate:0, hist:[], lastState:null, lastPose:null, wasUp:false, seen:false }; }
+const feet = {L:mkFoot('L'), R:mkFoot('R')};
+const isLive = (f, now = performance.now()) => now - f.lastLive < LIVE_MS;
+
+// Every packet from a shoe (Bluetooth or USB) comes through here.
+function ingest(id, d, src, rawLine){
+  const f = feet[id], now = performance.now();
+  f.d = d; f.src = src; f.lastLive = now; f.pkts++;
+  f.hist.push({t:now, dist:d.distMm, yaw:d.yaw, g:d.peakG, gyro:d.gyro, pitch:d.pitch, down:(d.flags & 2) ? 1 : 0});
+  while (f.hist.length && f.hist[0].t < now - PLOT_MS) f.hist.shift();
+  logData(id, src, rawLine || packetToCsv(id, d));
+  if (f.lastState !== d.state){ if (f.lastState !== null) logEvent(id, `${FOOT_NAME[id]} shoe: ${GAIT_NAMES[d.state] || d.state}`); f.lastState = d.state; }
+  if (f.lastPose !== d.pose){ if (f.lastPose !== null) logEvent(id, `${FOOT_NAME[id]} shoe pose: ${POSE_NAMES[d.pose] || d.pose} (pitch ${d.pitch}°, roll ${d.roll}°)`); f.lastPose = d.pose; }
+  const fd = det.feet[id];
+  if (fd.d && ((d.events - fd.events + 256) % 256)) logEvent(id, `${FOOT_NAME[id]} shoe says: ${EVENT_NAMES[d.event] || d.event}`);
+  if (fd.d && ((d.spins - fd.spins + 256) % 256)) logEvent(id, `${FOOT_NAME[id]} shoe says: 360 SPIN`);
+  // The laser's lift is the air time the movement tests use. A two-foot jump does not
+  // increment the shoe's step counter, so a return to the floor still counts as a landing.
+  const up = !!(d.flags & 0x40);
+  const landed = f.seen && f.wasUp && !up && !!(d.flags & 0x20) && d.liftMs >= 40;
+  f.wasUp = up; f.seen = true;
+  const forDet = Object.assign({}, d, { air10: Math.min(255, Math.round((d.liftMs || 0) / 10)) });
+  const shoeDelta = fd.d ? (d.steps - fd.steps + 65536) % 65536 : 0;
+  if (landed && shoeDelta === 0 && fd.d) forDet.steps = (fd.steps + 1) & 0xffff;
+  const stepDelta = fd.d && det.isLive(id, now) ? (forDet.steps - fd.steps + 65536) % 65536 : 0;
+  if (stepDelta > 0 && stepDelta < 10){
+    stepMarks.push({t:now, id});
+    logEvent(id, `${FOOT_NAME[id]} landing #${forDet.steps} (distance ${d.distMm} mm, ${d.liftMs} ms off the floor` + (d.stepMs ? `, ${d.stepMs} ms after this foot's last landing` : '') + ')');
+  }
+  det.ingest(id, forDet, now);
+}
+
+// 23 bytes, see xiao_foot/packet.h. Distance and lift sit in the first 20 bytes
+// so a default BLE notify (20 bytes) still carries them.
+// 0 state | 1 spins | 2 flags | 3 spinPct | 4 distMm u16 | 6 liftMs u16
+// 8 steps u16 | 10 stepMs u16 | 12 pitch i8 | 13 roll i8 | 14 peakG | 15 gyro
+// 16 yawRate i16 | 18 event | 19 events | 20 pose | 21 air10 | 22 move
+function decodePacket(v){
+  const n = v.byteLength;
+  return {
+    state:v.getUint8(0), spins:n>1?v.getUint8(1):0, flags:n>2?v.getUint8(2):0, spinPct:n>3?v.getUint8(3):0,
+    distMm: n>=6 ? v.getUint16(4,true) : 0,
+    liftMs: n>=8 ? v.getUint16(6,true) : 0,
+    steps: n>=10 ? v.getUint16(8,true) : 0,
+    stepMs: n>=12 ? v.getUint16(10,true) : 0,
+    pitch: n>=13 ? v.getInt8(12) : 0,
+    roll: n>=14 ? v.getInt8(13) : 0,
+    peakG: n>=15 ? v.getUint8(14)/16 : 0,
+    gyro: n>=16 ? v.getUint8(15)*8 : 0,
+    yaw: n>=18 ? v.getInt16(16,true) : 0,
+    event: n>=19 ? v.getUint8(18) : 0,
+    events: n>=20 ? v.getUint8(19) : 0,
+    pose: n>=21 ? v.getUint8(20) : 0,
+    air10: n>=22 ? v.getUint8(21) : 0,
+    move: n>=23 ? v.getUint8(22) : 0,
+  };
+}
+// USB line: FOOT,state,spins,spinPct,steps,stepMs,pitch,roll,peakG,yawRate,gyro,flags,event,events,pose,air10,move,distMm,liftMs
+const CSV_FIELDS = 16;   // letter plus state through air10; move, distMm and liftMs follow when present
+function parseCsv(p){
+  const n = p.slice(1).map(Number);
+  return { state:n[0], spins:n[1], spinPct:n[2], steps:n[3], stepMs:n[4], pitch:n[5], roll:n[6], peakG:n[7]/16,
+    yaw:n[8], gyro:n[9]*8, flags:n[10], event:n[11], events:n[12], pose:n[13], air10:n[14],
+    move:n.length > 15 ? n[15] : 0, distMm:n.length > 16 ? n[16] : 0, liftMs:n.length > 17 ? n[17] : 0 };
+}
+function packetToCsv(id, d){
+  return [id, d.state, d.spins, d.spinPct, d.steps, d.stepMs, d.pitch, d.roll, Math.round(d.peakG*16), d.yaw, Math.round(d.gyro/8), d.flags, d.event, d.events, d.pose, d.air10, d.move || 0, d.distMm || 0, d.liftMs || 0].join(',');
+}
+
+// ===================== sounds =====================
+const ctx = new (window.AudioContext || window.webkitAudioContext)();
+const comp = ctx.createDynamicsCompressor(); comp.threshold.value = -6; comp.ratio.value = 4;
+const master = ctx.createGain(); master.connect(comp); comp.connect(ctx.destination);
+let masterVol = load('masterVol', 80); master.gain.value = masterVol/100;
+let started = false, beepEmpty = load('beepEmpty', true), playing = null, playedId = -1;
+const slotOpts = load('slotOpts', {});
+const slots = Object.fromEntries(MOVES.map(m => [m.key, {
+  buffer:null, label:'', from:'', folderBuffer:null, folderLabel:'',
+  loop: slotOpts[m.key] ? slotOpts[m.key].loop : m.kind === 'state',
+  vol:  slotOpts[m.key] ? slotOpts[m.key].vol : 100,
+}]));
+function saveSlotOpts(){ save('slotOpts', Object.fromEntries(MOVES.map(m => [m.key, {loop:slots[m.key].loop, vol:slots[m.key].vol}]))); }
+
+async function start(){
+  await ctx.resume();
+  started = true;
+  $('startBtn').textContent = 'Sound on';
+  logApp('sound started');
+  playMovement(det.current);
+  updateStatus();
+}
+
+// Only one movement sound at a time: a new one always stops the old one.
+function stopPlaying(){
+  if (!playing) return;
+  const {src, g} = playing; playing = null;
+  try{ g.gain.setTargetAtTime(0, ctx.currentTime, 0.02); src.stop(ctx.currentTime + 0.12); }catch(e){}
+}
+function playMovement(cur){
+  stopPlaying();
+  const m = MOVE[cur.key], s = slots[cur.key];
+  if (!started) return;
+  if (s.buffer){
+    const src = ctx.createBufferSource(), g = ctx.createGain();
+    src.buffer = s.buffer; src.loop = s.loop; g.gain.value = s.vol/100;
+    src.connect(g); g.connect(master); src.start();
+    playing = {key:cur.key, src, g};
+    src.onended = () => { if (playing && playing.src === src) playing = null; };
+  } else if (beepEmpty && cur.key !== 'still') beep(m);
+}
+
+// Test tone for an empty slot: a different note per movement, two blips for quick moves.
+function beep(m){
+  const t = ctx.currentTime, f = 330 * Math.pow(2, [0,2,4,7,9][(m.n - 1) % 5]/12 + Math.floor((m.n - 1)/5));
+  const g = ctx.createGain(); g.connect(master);
+  const times = m.kind === 'event' ? [0, 0.13] : [0];
+  const src = ctx.createOscillator(); src.type = 'triangle'; src.frequency.value = f; src.connect(g);
+  g.gain.setValueAtTime(0.0001, t);
+  for (const dt of times){
+    g.gain.exponentialRampToValueAtTime(0.25, t + dt + 0.01);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dt + (m.kind === 'event' ? 0.1 : 0.3));
+  }
+  src.start(t); src.stop(t + 0.45);
+  playing = {key:m.key, src, g};
+}
+
+async function decode(arrayBuffer){ return ctx.decodeAudioData(arrayBuffer.slice(0)); }
+
+// Dropped files are kept in this browser (IndexedDB) so they come back next time.
+const store = {
+  db: null,
+  open(){
+    if (this.db) return Promise.resolve(this.db);
+    return new Promise((res, rej) => {
+      const r = indexedDB.open('shoe-sounds', 1);
+      r.onupgradeneeded = () => r.result.createObjectStore('sounds');
+      r.onsuccess = () => res(this.db = r.result); r.onerror = () => rej(r.error);
+    });
+  },
+  async tx(mode, fn){
+    const db = await this.open();
+    return new Promise((res, rej) => { const t = db.transaction('sounds', mode); const out = fn(t.objectStore('sounds')); t.oncomplete = () => res(out && out.result); t.onerror = () => rej(t.error); });
+  },
+  put(key, v){ return this.tx('readwrite', s => s.put(v, key)); },
+  del(key){ return this.tx('readwrite', s => s.delete(key)); },
+  async all(){
+    const db = await this.open();
+    return new Promise((res, rej) => {
+      const out = {}, r = db.transaction('sounds').objectStore('sounds').openCursor();
+      r.onsuccess = () => { const c = r.result; if (c){ out[c.key] = c.value; c.continue(); } else res(out); };
+      r.onerror = () => rej(r.error);
+    });
+  },
+};
+
+async function setSlotFile(key, file){
+  try{
+    const data = await file.arrayBuffer();
+    const buffer = await decode(data);
+    Object.assign(slots[key], {buffer, label:file.name, from:'dropped'});
+    store.put(key, {name:file.name, data}).catch(() => setStatus('Could not save the sound in this browser (it still works until you reload).'));
+    logApp(`${MOVE[key].n} ${MOVE[key].name}: loaded ${file.name}`);
+    afterSlotChange(key);
+  }catch(e){ setStatus(`Could not read ${file.name}. Try a WAV or MP3.`); }
+}
+function clearSlot(key){
+  const s = slots[key];
+  if (s.from === 'dropped'){ store.del(key).catch(() => {}); }
+  Object.assign(s, s.folderBuffer ? {buffer:s.folderBuffer, label:s.folderLabel, from:'folder'} : {buffer:null, label:'', from:''});
+  logApp(`${MOVE[key].n} ${MOVE[key].name}: ${s.buffer ? 'back to ' + s.label : 'emptied'}`);
+  afterSlotChange(key);
+}
+function afterSlotChange(key){
+  drawSlot(key);
+  if (det.current.key === key) playMovement(det.current);
+}
+
+// Several files dropped on the box: match by number (05-...) or by name (jump, toe tap...)
+function slotForFileName(name){
+  const base = name.toLowerCase().replace(/\.[^.]+$/, '');
+  const num = base.match(/^(\d{1,2})(?!\d)/);
+  if (num){ const m = MOVES.find(x => x.n === +num[1]); if (m) return m.key; }
+  const flat = base.replace(/[^a-z]/g, '');
+  const m = MOVES.find(x => flat.includes(x.key)) || MOVES.find(x => flat.includes(x.name.toLowerCase().replace(/[^a-z]/g, '')));
+  return m ? m.key : null;
+}
+
+async function loadSavedSounds(){
+  // folder first, then dropped ones on top
+  await Promise.all(MOVES.map(async m => {
+    for (const ext of SOUND_EXTS){
+      const path = SOUND_FOLDER + soundFileBase(m) + '.' + ext;
+      try{
+        const r = await fetch(path, {cache:'no-store'});
+        if (!r.ok) continue;
+        const buffer = await decode(await r.arrayBuffer());
+        Object.assign(slots[m.key], {folderBuffer:buffer, folderLabel:path});
+        if (!slots[m.key].buffer) Object.assign(slots[m.key], {buffer, label:path, from:'folder'});
+        logApp(`${m.n} ${m.name}: found ${path}`);
+        break;
+      }catch(e){ /* not there (or opened from file://) */ }
+    }
+  }));
+  try{
+    const saved = await store.all();
+    for (const [key, v] of Object.entries(saved)){
+      if (!slots[key]) continue;
+      try{ Object.assign(slots[key], {buffer:await decode(v.data), label:v.name, from:'dropped'}); }catch(e){}
+    }
+  }catch(e){}
+  MOVES.forEach(m => drawSlot(m.key));
+}
+
+// ===================== play view =====================
+function buildPlay(){
+  $('slots').innerHTML = MOVES.map(m => `
+    <div class="slot" id="slot-${m.key}" data-slot="${m.key}">
+      <div class="top"><span class="n">${m.n}</span><span class="name">${m.name}</span>
+        <span class="kind">${m.kind === 'event' ? 'quick' : 'lasting'}${m.feet === 2 ? ' · <span class="two">both shoes</span>' : ''}</span></div>
+      <div class="how">${m.how}</div>
+      <div class="file empty" data-k="file">empty: drop a sound here</div>
+      <div class="opts"><label title="play the sound over and over while the movement lasts"><input type="checkbox" data-k="loop"> loop</label>
+        <input type="range" min="0" max="100" data-k="vol" title="volume of this sound"><span class="count" data-k="count">0×</span></div>
+      <div class="btns" style="margin-top:2px">
+        <button class="small" data-k="test" title="pretend this movement happened">Test</button>
+        <button class="small" data-k="choose">Choose</button><input type="file" accept="audio/*" data-k="input">
+        <button class="small" data-k="clear">Clear</button>
+      </div>
+    </div>`).join('');
+  for (const m of MOVES){
+    const el = $('slot-' + m.key), q = k => el.querySelector(`[data-k="${k}"]`), s = slots[m.key];
+    q('test').onclick = () => { det.test(m.key, performance.now()); if (!started) setStatus('Press Start sound to hear it.'); };
+    q('choose').onclick = () => q('input').click();
+    q('input').onchange = e => { if (e.target.files[0]) setSlotFile(m.key, e.target.files[0]); e.target.value = ''; };
+    q('clear').onclick = () => clearSlot(m.key);
+    q('loop').checked = s.loop; q('loop').onchange = () => { s.loop = q('loop').checked; saveSlotOpts(); if (playing && playing.key === m.key && playing.src.loop !== undefined) playing.src.loop = s.loop; };
+    q('vol').value = s.vol; q('vol').oninput = () => { s.vol = +q('vol').value; saveSlotOpts(); if (playing && playing.key === m.key) playing.g.gain.value = s.vol/100; };
+    el.addEventListener('dragover', e => { e.preventDefault(); e.stopPropagation(); el.classList.add('drag'); });
+    el.addEventListener('dragleave', () => el.classList.remove('drag'));
+    el.addEventListener('drop', e => {
+      e.preventDefault(); e.stopPropagation(); el.classList.remove('drag');
+      const files = [...e.dataTransfer.files];
+      if (files.length === 1) setSlotFile(m.key, files[0]);
+      else dropMany(files);
+    });
+    drawSlot(m.key);
+  }
+  const panel = $('slotsPanel');
+  panel.addEventListener('dragover', e => e.preventDefault());
+  panel.addEventListener('drop', e => { e.preventDefault(); dropMany([...e.dataTransfer.files]); });
+  // a file dropped anywhere else must not make the browser leave the page
+  addEventListener('dragover', e => e.preventDefault());
+  addEventListener('drop', e => e.preventDefault());
+
+  for (const id of ['L','R']){
+    $('foot'+id).innerHTML = `
+      <h2><span class="dot" id="pdot${id}"></span> ${FOOT_NAME[id]} shoe <span class="tag" id="plink${id}">not connected</span></h2>
+      <div class="footrow"><span class="badge big" id="pstate${id}">-</span><span class="badge" id="ppose${id}" style="background:#3a404d;color:var(--text)">-</span></div>
+      <div class="kv" style="margin-top:8px">
+        <span>Distance (mm)</span><b><span class="bar" style="display:inline-block;width:90px;vertical-align:middle;margin-right:6px"><i id="pdistBar${id}" style="--c:var(--${id})"></i></span><span id="pdistN${id}">-</span></b>
+        <span>Off the floor</span><b id="plift${id}">-</b>
+        <span>Foot down</span><b><span class="lamp" id="pdown${id}"></span></b>
+        <span>Tilt (pitch / roll)</span><b id="ptilt${id}">-</b>
+        <span>Last one-foot event</span><b id="pev${id}">-</b>
+        <span>Air time before last step</span><b id="pair${id}">-</b>
+        <span>Steps / spins</span><b id="pcount${id}">-</b>
+      </div>`;
+  }
+
+  const rt = $('requireTurns'); rt.checked = det.requireTurns;
+  rt.onchange = () => { det.requireTurns = rt.checked; save('requireTurns', rt.checked); logApp(rt.checked ? 'feet must take turns to walk' : 'feet no longer need to take turns'); };
+  const be = $('beepEmpty'); be.checked = beepEmpty;
+  be.onchange = () => { beepEmpty = be.checked; save('beepEmpty', beepEmpty); };
+  const mv = $('masterVol'); mv.value = masterVol; $('masterVolN').textContent = masterVol + '%';
+  mv.oninput = () => { masterVol = +mv.value; $('masterVolN').textContent = masterVol + '%'; master.gain.setTargetAtTime(masterVol/100, ctx.currentTime, 0.03); save('masterVol', masterVol); };
+  $('clearAll').onclick = () => { MOVES.forEach(m => { if (slots[m.key].from === 'dropped') clearSlot(m.key); }); };
+}
+
+function dropMany(files){
+  let matched = 0;
+  for (const f of files){
+    const key = slotForFileName(f.name);
+    if (key){ setSlotFile(key, f); matched++; }
+    else logApp(`could not tell which movement "${f.name}" is for. Name it like 05-jump.wav, or drop it on a slot.`);
+  }
+  setStatus(`${matched} of ${files.length} sounds matched to a movement.`);
+}
+
+function drawSlot(key){
+  const s = slots[key], el = $('slot-' + key); if (!el) return;
+  const file = el.querySelector('[data-k="file"]');
+  el.classList.toggle('filled', !!s.buffer);
+  file.classList.toggle('empty', !s.buffer);
+  file.textContent = s.buffer ? `${s.from === 'folder' ? '📁 ' : ''}${s.label}` : 'empty: drop a sound here';
+  file.title = s.buffer ? `${s.label} (${s.buffer.duration.toFixed(1)} s, ${s.from === 'folder' ? 'from the sounds folder' : 'dropped, saved in this browser'})` : '';
+}
+
+let lastShownId = -1;
+function drawPlay(){
+  const now = performance.now(), cur = det.current, m = MOVE[cur.key], s = slots[cur.key];
+  if (cur.id !== lastShownId){
+    lastShownId = cur.id;
+    $('nowMove').innerHTML = `<span class="n">${m.n}</span>${m.name}`;
+    document.querySelectorAll('.slot').forEach(el => el.classList.toggle('on', el.dataset.slot === cur.key));
+    if (m.kind === 'event'){ const fl = $('flash'); fl.classList.add('on'); setTimeout(() => fl.classList.remove('on'), 80); }
+  }
+  $('nowWhy').textContent = cur.why || '';
+  $('nowSound').textContent = !started ? 'Press Start sound' : s.buffer ? `${s.label}${s.loop ? ' (looping)' : ''}` : (beepEmpty && cur.key !== 'still' ? 'empty slot: test beep' : 'empty slot: silence');
+  for (const mv of MOVES){ const c = document.querySelector(`#slot-${mv.key} [data-k="count"]`); if (c) c.textContent = det.counts[mv.key] + '×'; }
+  for (const id of ['L','R']){
+    const f = feet[id], d = f.d, live = isLive(f, now);
+    $('pdot'+id).classList.toggle('live', live);
+    $('plink'+id).textContent = live ? `${f.src}, ${f.rate}/s` : (f.lastLive ? 'stopped sending' : 'not connected');
+    const pb = $('pstate'+id); pb.textContent = live ? (GAIT_NAMES[d.state] || '?') : '-'; pb.className = 'badge big' + (live ? ' s' + d.state : '');
+    $('ppose'+id).textContent = live ? (POSE_NAMES[d.pose] || '?') : '-';
+    $('pdistN'+id).textContent = !live ? '-' : !(d.flags & 0x20) ? 'no sensor' : (d.distMm ? d.distMm : 'no target');
+    $('pdistBar'+id).style.width = (live ? clamp(d.distMm / 800, 0, 1) * 100 : 0) + '%';
+    $('plift'+id).textContent = !live || !(d.flags & 0x20) ? '-' : (d.flags & 0x40) ? `up ${d.liftMs} ms` : (d.liftMs ? `${d.liftMs} ms` : '-');
+    $('pdown'+id).className = 'lamp' + (live && (d.flags & 2) ? ' on' : '');
+    $('ptilt'+id).textContent = live ? `${d.pitch}° / ${d.roll}°` : '-';
+    $('pev'+id).textContent = live && d.events ? `${EVENT_NAMES[d.event] || d.event} (#${d.events})` : '-';
+    $('pair'+id).textContent = live && (d.liftMs || d.steps) ? `${d.liftMs} ms` : '-';
+    $('pcount'+id).textContent = live ? `${d.steps} / ${d.spins}` : '-';
+  }
+}
+
+// ===================== monitor =====================
+const M = {};   // monitor elements, kept so they keep working when popped out
+const PLOT_SERIES = [
+  {k:'dist',  name:'distance',   color:'#3fd0c0', scale:v => v/800},
+  {k:'down',  name:'foot down',  color:'#4cc38a', scale:v => v*0.15 - 1},
+  {k:'yaw',   name:'turning',    color:'#a58bff', scale:v => v/720},
+  {k:'gyro',  name:'rotation',   color:'#f5a54a', scale:v => v/1000},
+  {k:'g',     name:'peak g',     color:'#e9ebf1', scale:v => v/8},
+  {k:'pitch', name:'pitch',      color:'#f2c94c', scale:v => v/90},
+];
+const plotOn = Object.assign({dist:true, down:true, yaw:true, gyro:false, g:true, pitch:true}, load('plotOn', {}));
+if (plotOn.fsr !== undefined && load('plotOn', {}).dist === undefined) plotOn.dist = plotOn.fsr;
+
+function buildMonitor(){
+  for (const id of ['L','R']){
+    const el = $('mon'+id); el.className = 'panel monfoot';
+    el.innerHTML = `
+      <h2><span class="dot" data-k="dot"></span> ${FOOT_NAME[id]} shoe <span class="badge" data-k="state" style="margin-left:auto">-</span></h2>
+      <div class="comps">
+        <div class="comp" data-k="cLink"><h3>Link</h3><div class="kv">
+          <span>From</span><b data-k="src">-</b><span>Packets / s</span><b data-k="rate">0</b>
+          <span>Last data</span><b data-k="age">never</b></div></div>
+        <div class="comp" data-k="cFsr"><h3>Distance (VL53L1X)</h3>
+          <div class="row"><span>Distance</span><div class="bar"><i data-k="distBar" style="--c:var(--${id})"></i></div><span class="num" data-k="distN">0</span></div>
+          <div class="kv"><span>Foot down</span><b><span class="lamp" data-k="down"></span></b><span>Laser</span><b data-k="tofTxt">-</b></div></div>
+        <div class="comp" data-k="cHeel"><h3>Off the floor</h3>
+          <div class="kv"><span>Lift</span><b data-k="lift">-</b><span>Distance</span><b data-k="dist">-</b></div></div>
+        <div class="comp wide" data-k="cImu"><h3>Gyro board (MPU-6050) <span class="lamp" data-k="imuOk"></span> <span data-k="imuTxt" style="text-transform:none;letter-spacing:0"></span></h3>
+          <div class="comps" style="gap:0 16px">
+            <div>
+              <div class="row"><span>pitch</span><div class="bar signed"><i data-k="pitchBar" style="--c:#f2c94c"></i></div><span class="num" data-k="pitch">0</span></div>
+              <div class="row"><span>roll</span><div class="bar signed"><i data-k="rollBar" style="--c:#f2c94c"></i></div><span class="num" data-k="roll">0</span></div>
+              <div class="row"><span>peak g</span><div class="bar"><i data-k="gBar"></i></div><span class="num" data-k="g">0</span></div>
+            </div><div>
+              <div class="row"><span>rotation</span><div class="bar"><i data-k="gyroBar" style="--c:#f5a54a"></i></div><span class="num" data-k="gyro">0</span></div>
+              <div class="row"><span>turning</span><div class="bar signed"><i data-k="yawBar" style="--c:var(--spin)"></i></div><span class="num" data-k="yaw">0</span></div>
+              <div class="kv" style="margin-top:6px"><span>Pose</span><b data-k="pose">-</b></div>
+            </div></div></div>
+        <div class="comp" data-k="cSteps"><h3>Step detector</h3><div class="kv">
+          <span>Steps</span><b data-k="steps">0</b><span>Time between steps</span><b data-k="stepMs">-</b>
+          <span>In the air before</span><b data-k="air">-</b><span>Pace (run: over 75)</span><b data-k="pace">-</b></div></div>
+        <div class="comp" data-k="cSpin"><h3>Spin and events</h3>
+          <div class="row"><span>Spin</span><div class="bar"><i data-k="spinBar" style="--c:var(--spin)"></i></div><span class="num" data-k="spinPct">0%</span></div>
+          <div class="kv"><span>Spins</span><b data-k="spins">0</b><span>Last event</span><b data-k="ev">-</b></div></div>
+        <div class="comp wide"><h3>Last 10 seconds</h3><canvas class="plot" data-k="plot"></canvas>
+          <div class="legend" data-k="legend"></div></div>
+      </div>`;
+    const refs = {el};
+    el.querySelectorAll('[data-k]').forEach(n => refs[n.dataset.k] = n);
+    refs.legend.innerHTML = PLOT_SERIES.map(s => `<label><input type="checkbox" data-series="${s.k}" ${plotOn[s.k] ? 'checked' : ''}><i style="background:${s.color}"></i>${s.name}</label>`).join('');
+    refs.legend.querySelectorAll('input').forEach(cb => cb.onchange = () => { plotOn[cb.dataset.series] = cb.checked; save('plotOn', plotOn); syncLegends(cb.dataset.series, cb.checked); });
+    M[id] = refs;
+  }
+  for (const k of ['monitor','monitorHome','poppedNote','log','logShow','logRate','logPause','logScroll','sendFoot','sendText']) M[k] = $(k);
+  M.monitor.querySelector('#logClear').onclick = () => { logLines.length = 0; logDirty = true; };
+  $('logSave').onclick = saveLog;
+  M.logShow.onchange = () => logDirty = true;
+  $('sendBtn').onclick = () => { sendCmd(M.sendText.value); M.sendText.value = ''; };
+  M.sendText.addEventListener('keydown', e => { if (e.key === 'Enter'){ sendCmd(M.sendText.value); M.sendText.value = ''; } });
+  M.monitor.querySelectorAll('[data-cmd]').forEach(b => b.onclick = () => sendCmd(b.dataset.cmd));
+  M.popBtn = $('popBtn');
+  M.popBtn.onclick = popOut;
+  $('bringBack').onclick = bringBack;
+}
+function syncLegends(k, on){ for (const id of ['L','R']) M[id].legend.querySelector(`[data-series="${k}"]`).checked = on; }
+
+function setBar(el, v, signed){
+  if (signed){ const w = clamp(Math.abs(v), 0, 1)*50; el.style.width = w + '%'; el.style.left = (v < 0 ? 50 - w : 50) + '%'; }
+  else el.style.width = clamp(v, 0, 1)*100 + '%';
+}
+
+function drawMonitor(){
+  if (!monitorVisible()) return;
+  const now = performance.now();
+  for (const id of ['L','R']){
+    const f = feet[id], r = M[id], d = f.d, live = isLive(f, now), any = f.lastLive > 0;
+    r.dot.classList.toggle('live', live);
+    r.state.textContent = live ? (GAIT_NAMES[d.state] || '?') : '-'; r.state.className = 'badge' + (live ? ' s' + d.state : '');
+    r.src.textContent = live ? f.src : (any ? `${f.src} (stopped)` : 'nothing yet');
+    r.rate.textContent = f.rate;
+    r.age.textContent = any ? (now - f.lastLive < 1000 ? `${Math.round(now - f.lastLive)} ms ago` : `${((now - f.lastLive)/1000).toFixed(1)} s ago`) : 'never';
+    for (const c of ['cLink','cFsr','cHeel','cImu','cSteps','cSpin']) r[c].classList.toggle('off', !live);
+
+    const tofOk = (d.flags & 0x20) !== 0;
+    setBar(r.distBar, (d.distMm || 0)/800); r.distN.textContent = d.distMm || 0;
+    r.dist.textContent = !any ? '-' : !tofOk ? 'no sensor' : (d.distMm ? d.distMm + ' mm' : 'no target');
+    r.tofTxt.textContent = !any ? '-' : !tofOk ? 'no sensor' : (d.flags & 0x40) ? 'up' : 'on floor';
+    r.lift.textContent = !tofOk ? '-' : (d.flags & 0x40) ? `up ${d.liftMs} ms` : (d.liftMs ? d.liftMs + ' ms' : '-');
+    r.down.className = 'lamp' + ((d.flags & 2) ? ' on' : '');
+    const imuOk = (d.flags & 1) !== 0;
+    r.imuOk.className = 'lamp' + (!any ? '' : imuOk ? ' on' : ' bad');
+    r.imuTxt.textContent = !any ? '' : imuOk ? 'found' : 'NOT FOUND: check SDA/SCL/VCC';
+    setBar(r.pitchBar, d.pitch/90, true); r.pitch.textContent = d.pitch + '°';
+    setBar(r.rollBar, d.roll/90, true); r.roll.textContent = d.roll + '°';
+    setBar(r.gBar, d.peakG/8); r.g.textContent = d.peakG.toFixed(1);
+    setBar(r.gyroBar, d.gyro/1000); r.gyro.textContent = d.gyro + '°/s';
+    setBar(r.yawBar, d.yaw/720, true); r.yaw.textContent = d.yaw + '°/s';
+    r.pose.textContent = POSE_NAMES[d.pose] || d.pose;
+    r.steps.textContent = d.steps;
+    r.stepMs.textContent = d.stepMs ? d.stepMs + ' ms' : '-';
+    r.air.textContent = d.liftMs ? d.liftMs + ' ms' : '-';
+    r.pace.textContent = d.stepMs ? `${Math.round(60000/d.stepMs)} / min` : '-';
+    setBar(r.spinBar, d.spinPct/100); r.spinPct.textContent = d.spinPct + '%';
+    r.spins.textContent = d.spins;
+    r.ev.textContent = d.events ? `${EVENT_NAMES[d.event] || d.event} (#${d.events})` : '-';
+    drawPlot(r.plot, f.hist, now);
+  }
+  renderLog();
+}
+
+function drawPlot(cv, hist, now){
+  const w = cv.clientWidth, h = cv.clientHeight; if (!w) return;
+  const dpr = cv.ownerDocument.defaultView.devicePixelRatio || 1;
+  if (cv.width !== Math.round(w*dpr)){ cv.width = Math.round(w*dpr); cv.height = Math.round(h*dpr); }
+  const c = cv.getContext('2d'); c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, w, h);
+  c.strokeStyle = '#2a2f3a'; c.lineWidth = 1;
+  c.beginPath(); c.moveTo(0, h/2); c.lineTo(w, h/2); c.stroke();
+  for (let s = 1; s < 10; s++){ const x = w - s*w/10; c.beginPath(); c.moveTo(x, 0); c.lineTo(x, h); c.strokeStyle = '#161a22'; c.stroke(); }
+  for (const ser of PLOT_SERIES){
+    if (!plotOn[ser.k] || hist.length < 2) continue;
+    c.strokeStyle = ser.color; c.lineWidth = 1.5; c.beginPath();
+    hist.forEach((p, i) => {
+      const x = w - (now - p.t)/PLOT_MS*w, y = h/2 - clamp(ser.scale(p[ser.k]), -1, 1)*(h/2 - 3);
+      (i && p.t - hist[i-1].t < 300) ? c.lineTo(x, y) : c.moveTo(x, y);
+    });
+    c.stroke();
+  }
+}
+
+// ---------- serial monitor log ----------
+const logLines = []; let logDirty = false; const lastDataLogged = {L:0, R:0};
+const t0 = performance.now();
+function pushLog(kind, foot, text){
+  logLines.push({t:performance.now(), kind, foot, text});
+  if (logLines.length > LOG_MAX) logLines.splice(0, logLines.length - LOG_MAX);
+  logDirty = true;
+}
+function logData(foot, src, text){
+  const rate = M.logRate ? M.logRate.value : 'all', now = performance.now();
+  if (rate === 'none') return;
+  if (rate === '5' && now - lastDataLogged[foot] < 200) return;
+  lastDataLogged[foot] = now;
+  pushLog('data', foot, (src === 'USB' ? 'USB ' : 'BT  ') + text);
+}
+const logEvent = (foot, text) => pushLog('event', foot, '>>> ' + text);
+const logApp = text => pushLog('app', null, 'app ' + text);
+const logDbg = (foot, text) => pushLog('dbg', foot, 'USB ' + text);
+const logSent = (foot, text) => pushLog('sent', foot, 'you > ' + text);
+
+function lineVisible(l, show){
+  if (show === 'all') return true;
+  if (show === 'events') return l.kind === 'event' || l.kind === 'app' || l.kind === 'sent' || (l.kind === 'dbg' && l.text.startsWith('USB #'));
+  return l.foot === show || l.foot === null;
+}
+function fmtLine(l){ return `${((l.t - t0)/1000).toFixed(2).padStart(8)}  ${l.foot || ' '}  ${l.text}`; }
+function renderLog(){
+  if (!logDirty || M.logPause.checked) return;
+  logDirty = false;
+  const show = M.logShow.value, out = [];
+  for (let i = logLines.length - 1; i >= 0 && out.length < 500; i--) if (lineVisible(logLines[i], show)) out.push(fmtLine(logLines[i]));
+  M.log.textContent = out.reverse().join('\n');
+  if (M.logScroll.checked) M.log.scrollTop = M.log.scrollHeight;
+}
+function saveLog(){
+  const blob = new Blob([logLines.map(fmtLine).join('\n')], {type:'text/plain'});
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
+  a.download = `shoe-log-${new Date().toISOString().replace(/[:.]/g, '-')}.txt`; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+
+// ---------- tabs and pop-out window ----------
+let tab = 'play', popWin = null;
+function monitorVisible(){ return !!popWin || tab === 'monitor'; }
+function showTab(t){
+  tab = t;
+  document.querySelectorAll('.tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === t));
+  $('playView').classList.toggle('hidden', t !== 'play');
+  M.monitorHome.classList.toggle('hidden', t !== 'monitor');
+  logDirty = true;
+}
+function popOut(){
+  if (popWin){ popWin.focus(); return; }
+  const w = window.open('', 'shoe-monitor', 'width=1100,height=900');
+  if (!w){ setStatus('The browser blocked the new window. Allow pop-ups for this page.'); return; }
+  w.document.open();
+  w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>Shoe monitor</title><link rel="icon" href="data:,">${[...document.querySelectorAll('style')].map(s => s.outerHTML).join('')}</head><body></body></html>`);
+  w.document.close();
+  w.document.body.appendChild(M.monitor);
+  M.popBtn.textContent = 'Put back in the main page';
+  M.popBtn.onclick = bringBack;
+  M.poppedNote.classList.remove('hidden');
+  popWin = w; logDirty = true;
+  w.addEventListener('pagehide', () => { if (popWin === w) bringBack(); });
+}
+function bringBack(){
+  if (!popWin) return;
+  const w = popWin; popWin = null;
+  M.monitorHome.appendChild(M.monitor);
+  M.poppedNote.classList.add('hidden');
+  M.popBtn.textContent = 'Open in its own window';
+  M.popBtn.onclick = popOut;
+  try{ w.close(); }catch(e){}
+  logDirty = true;
+}
+addEventListener('pagehide', () => { if (popWin) popWin.close(); });
+
+// ===================== status =====================
+let statusMsgUntil = 0;
+function setStatus(t){ $('status').textContent = t; statusMsgUntil = performance.now() + 3500; }
+function updateStatus(){
+  if (performance.now() < statusMsgUntil) return;
+  const live = ['L','R'].filter(id => isLive(feet[id])).map(id => FOOT_NAME[id]);
+  $('status').textContent = (live.length === 2 ? 'Both shoes live. ' : live.length ? `${live[0]} shoe live (connect both for jump, hop, skip, lunge, dancer's pose, sky). ` : 'No shoes live: use the Test buttons. ') +
+    (!started ? 'Press Start sound.' : 'Sound on.');
+}
+setInterval(() => { for (const id of ['L','R']){ feet[id].rate = feet[id].pkts; feet[id].pkts = 0; } updateStatus(); }, 1000);
+
+// ===================== Bluetooth (one per shoe) =====================
+const bleDevs = {L:null, R:null};
+async function connectBLE(id){
+  if (!navigator.bluetooth){ setStatus('Bluetooth needs Chrome or Edge, opened from localhost or https.'); return; }
+  try{
+    setStatus(`Pick "MusicShoe-${id}" in the popup. Not there? Any shoe in the list will do (macOS can show an old name): the app asks the shoe which foot it is.`);
+    // Either filter is enough: the name, or the shoe's service (macOS can show a stale cached name)
+    const dev = await navigator.bluetooth.requestDevice({filters:[{namePrefix:'MusicShoe-' + id}, {services:[SERVICE_UUID]}], optionalServices:[SERVICE_UUID]});
+    let foot = id, ch = null;
+    const onData = e => {
+      const v = e.target.value;
+      if (v.byteLength >= 20) ingest(foot, decodePacket(v), 'Bluetooth');
+      else logDbg(foot, `Bluetooth packet was ${v.byteLength} bytes, expected 26. Is the XIAO running xiao_foot?`);
+    };
+    const run = async () => {
+      if (ch) ch.removeEventListener('characteristicvaluechanged', onData);
+      const server = await dev.gatt.connect();
+      const svc = await server.getPrimaryService(SERVICE_UUID);
+      try{
+        let said = new TextDecoder().decode(await (await svc.getCharacteristic(FOOT_UUID)).readValue()).trim();
+        if (said === 'L' || said === 'R'){
+          const other = bleDevs[said] && bleDevs[said] !== dev && isLive(feet[said]);
+          if (other && said !== id){
+            logApp(`both shoes say they are the ${FOOT_NAME[said].toLowerCase()} shoe, so "${dev.name || 'unnamed'}" is used as the ${FOOT_NAME[id].toLowerCase()} shoe. Set FOOT to '${id}' in config.h and upload to that shoe again.`);
+            setStatus(`Both shoes say ${FOOT_NAME[said]}. Upload the ${FOOT_NAME[id].toLowerCase()} shoe again with FOOT '${id}'.`);
+            said = id;
+          } else if (said !== foot) logApp(`"${dev.name || 'unnamed'}" says it is the ${FOOT_NAME[said].toLowerCase()} shoe, so it's used as the ${FOOT_NAME[said].toLowerCase()} shoe`);
+          foot = said;
+        }
+        bleDevs[foot] = dev;
+      }catch(e){ logApp(`"${dev.name || 'unnamed'}" doesn't say which foot it is (older firmware), using it as the ${FOOT_NAME[foot].toLowerCase()} shoe`); }
+      ch = await svc.getCharacteristic(DATA_UUID);
+      ch.addEventListener('characteristicvaluechanged', onData);
+      await ch.startNotifications();
+      setStatus(`${FOOT_NAME[foot]} shoe connected.`); logApp(`${FOOT_NAME[foot].toLowerCase()} shoe connected by Bluetooth (listed as "${dev.name || 'unnamed'}")`);
+    };
+    dev.addEventListener('gattserverdisconnected', () => {
+      setStatus(`${FOOT_NAME[foot]} shoe dropped, reconnecting...`); logApp(`${FOOT_NAME[foot].toLowerCase()} shoe Bluetooth dropped, reconnecting`);
+      setTimeout(() => run().catch(() => { setStatus(`${FOOT_NAME[foot]} shoe lost. Click Connect again.`); logApp(`${FOOT_NAME[foot].toLowerCase()} shoe lost`); }), 800);
+    });
+    await run();
+  }catch(e){ setStatus(e.name === 'NotFoundError' ? 'No shoe picked.' : 'Bluetooth error: ' + e.message); }
+}
+
+// ===================== USB (a XIAO plugged in) =====================
+const usbPorts = [];
+async function connectUSB(){
+  if (!('serial' in navigator)){ setStatus('USB needs Chrome or Edge on a laptop.'); return; }
+  let port;
+  try{ port = await navigator.serial.requestPort(); await port.open({baudRate:115200}); }
+  catch(e){ setStatus(e.name === 'NotFoundError' ? 'No USB device picked.' : 'USB error: ' + e.message + ' (is the Arduino Serial Monitor open?)'); return; }
+  const u = {port, foot:null, writer:null};
+  usbPorts.push(u);
+  const enc = new TextEncoderStream(); enc.readable.pipeTo(port.writable).catch(() => {});
+  u.writer = enc.writable.getWriter();
+  setStatus('USB connected. Reading the XIAO...'); logApp('USB device connected');
+  const dec = new TextDecoderStream(); port.readable.pipeTo(dec.writable).catch(() => {});
+  const reader = dec.readable.getReader(); let buf = '';
+  try{
+    while (true){
+      const {value, done} = await reader.read(); if (done) break;
+      buf += value; let i;
+      while ((i = buf.indexOf('\n')) >= 0){
+        const line = buf.slice(0, i).trim(); buf = buf.slice(i + 1);
+        if (!line) continue;
+        const p = line.split(',');
+        if ((p[0] === 'L' || p[0] === 'R') && p.length >= CSV_FIELDS && p.slice(1).every(x => x !== '' && !isNaN(x))){
+          u.foot = p[0];
+          ingest(p[0], parseCsv(p), 'USB', line);
+        } else logDbg(u.foot, line);
+      }
+      if (buf.length > 1000) buf = '';
+    }
+  }catch(e){}
+  usbPorts.splice(usbPorts.indexOf(u), 1);
+  setStatus('USB disconnected.'); logApp('USB device disconnected');
+}
+
+async function sendCmd(text){
+  text = (text || '').trim(); if (!text) return;
+  const want = M.sendFoot.value;
+  const targets = usbPorts.filter(u => want === 'any' || u.foot === want || u.foot === null);
+  logSent(want === 'any' ? null : want, text);
+  if (!targets.length){ logApp('no shoe is plugged in by USB, so nothing was sent. Click USB first.'); return; }
+  for (const u of targets){ try{ await u.writer.write(text + '\n'); }catch(e){ logApp('could not send: ' + e.message); } }
+}
+
+// ===================== distance graph (same place the pressure graph was) =====================
+const PRESS_MS = 10000, DIST_GRAPH = 800;
+function drawPressure(now){
+  const r = det.rates(now);
+  let topMm = DIST_GRAPH;
+  for (const id of ['L','R']) for (const p of feet[id].hist) if (p.t >= now - PRESS_MS && p.dist > topMm) topMm = p.dist;
+  for (const id of ['L','R']){
+    const f = feet[id], d = f.d, live = isLive(f, now);
+    const mm = live ? (!(d.flags & 0x20) ? 'no sensor' : (d.distMm || 0)) : '-';
+    $('pressN'+id).textContent = mm;
+    $('rateP'+id).textContent = mm;
+    $('pressBar'+id).style.width = (live ? clamp((d.distMm || 0) / topMm, 0, 1) * 100 : 0) + '%';
+    $('pressDown'+id).className = 'lamp' + (live && (d.flags & 2) ? ' on' : '');
+    const spm = live ? r[id] : 0, zone = det.rateZone(spm), T = det.T;
+    $('pressSpm'+id).textContent = live ? Math.round(spm) : '-';
+    const z = $('pressZone'+id); z.textContent = live ? zone.toUpperCase() : '-'; z.className = 'badge s' + (live ? {still:0, walk:1, run:2}[zone] : 0);
+    $('pressSub'+id).textContent = !live ? (f.lastLive ? 'stopped sending' : 'not connected')
+      : `still under ${T.WALK_MIN_SPM} · walk ${T.WALK_MIN_SPM}-${T.RUN_SPM - 1} · run ${T.RUN_SPM}+ · ${d.steps} steps`;
+  }
+  const cv = $('pressCv'), w = cv.clientWidth, h = cv.clientHeight; if (!w) return;
+  const dpr = window.devicePixelRatio || 1;
+  if (cv.width !== Math.round(w*dpr) || cv.height !== Math.round(h*dpr)){ cv.width = Math.round(w*dpr); cv.height = Math.round(h*dpr); }
+  const c = cv.getContext('2d'); c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, w, h);
+  const L = 40, top = 8, bot = h - 16;
+  const x = t => L + (1 - (now - t) / PRESS_MS) * (w - L - 6), y = v => bot - clamp(v / topMm, 0, 1) * (bot - top);
+  c.font = '11px system-ui'; c.textBaseline = 'middle'; c.textAlign = 'right';
+  for (let i = 0; i <= 4; i++){ const v = Math.round(topMm * i / 4); c.strokeStyle = '#1d212a'; c.lineWidth = 1; c.beginPath(); c.moveTo(L, y(v)); c.lineTo(w, y(v)); c.stroke(); c.fillStyle = '#5b6273'; c.fillText(v, L - 6, y(v)); }
+  c.textAlign = 'left'; c.textBaseline = 'alphabetic';
+  for (let s = 10; s >= 0; s -= 2) c.fillText(s ? `-${s}s` : 'now', Math.min(x(now - s*1000) - (s ? 10 : 22), w - 26), h - 3);
+  for (const id of ['L','R']){
+    const hist = feet[id].hist.filter(p => p.t >= now - PRESS_MS), col = id === 'L' ? '#3fd0c0' : '#f5a54a';
+    c.fillStyle = id === 'L' ? 'rgba(63,208,192,.07)' : 'rgba(245,165,74,.07)';
+    for (let i = 1; i < hist.length; i++) if (hist[i].down) c.fillRect(x(hist[i-1].t), top, x(hist[i].t) - x(hist[i-1].t) + 0.5, bot - top);
+    c.strokeStyle = col; c.lineWidth = 1.8; c.beginPath();
+    hist.forEach((p, i) => (i && p.t - hist[i-1].t < 300) ? c.lineTo(x(p.t), y(p.dist)) : c.moveTo(x(p.t), y(p.dist)));
+    c.stroke();
+    c.fillStyle = col;
+    for (const m of stepMarks) if (m.id === id && m.t >= now - PRESS_MS) c.fillRect(x(m.t) - 1, id === 'L' ? top : top + 7, 2, 6);
+  }
+}
+
+// ===================== step-rate graph =====================
+const RATE_MS = 30000, RATE_TOP = 240, RUN_DEFAULT = Moves.TUNING.RUN_SPM;
+const rateHist = [];   // {t, L, R, both, run, g} every 100 ms
+const stepMarks = [];  // {t, id} every step a shoe counted
+function setRunSpm(v, keep = true){
+  v = Math.round(clamp(v, 100, 220));
+  det.T.RUN_SPM = v; $('runSpm').value = v; $('runSpmN').textContent = v;
+  if (keep) save('runSpm', v);
+}
+function sampleRates(){
+  const now = performance.now(), r = det.rates(now), g = det.gait(now);
+  rateHist.push({t:now, L:r.live.L ? r.L : null, R:r.live.R ? r.R : null, both:(r.live.L || r.live.R) ? r.both : null, run:det.T.RUN_SPM, g});
+  while (rateHist.length && rateHist[0].t < now - RATE_MS) rateHist.shift();
+  while (stepMarks.length && stepMarks[0].t < now - RATE_MS) stepMarks.shift();
+  $('rateL').textContent = r.live.L ? Math.round(r.L) : '-';
+  $('rateR').textContent = r.live.R ? Math.round(r.R) : '-';
+  $('rateB').textContent = (r.live.L || r.live.R) ? Math.round(r.both) : '-';
+  const el = $('rateState'); el.textContent = g.toUpperCase(); el.className = 'badge big s' + ({still:0, walk:1, run:2}[g]);
+  drawRates(now);
+}
+const rateY = (v, h) => h - 18 - (Math.min(v, RATE_TOP) / RATE_TOP) * (h - 26);
+function drawRates(now){
+  const cv = $('rateCv'), w = cv.clientWidth, h = cv.clientHeight; if (!w) return;
+  const dpr = window.devicePixelRatio || 1;
+  if (cv.width !== Math.round(w*dpr) || cv.height !== Math.round(h*dpr)){ cv.width = Math.round(w*dpr); cv.height = Math.round(h*dpr); }
+  const c = cv.getContext('2d'); c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, w, h);
+  const L = 36, x = t => L + (1 - (now - t) / RATE_MS) * (w - L - 6);
+  const run = det.T.RUN_SPM, walk = Moves.TUNING.WALK_MIN_SPM;
+  // bands: still / walk / run
+  c.fillStyle = 'rgba(107,114,128,.10)'; c.fillRect(L, rateY(walk, h), w - L, rateY(0, h) - rateY(walk, h));
+  c.fillStyle = 'rgba(76,195,138,.08)';  c.fillRect(L, rateY(run, h), w - L, rateY(walk, h) - rateY(run, h));
+  c.fillStyle = 'rgba(245,85,74,.09)';   c.fillRect(L, rateY(RATE_TOP, h), w - L, rateY(run, h) - rateY(RATE_TOP, h));
+  c.font = '11px system-ui'; c.textBaseline = 'middle';
+  for (let v = 0; v <= RATE_TOP; v += 40){
+    const y = rateY(v, h); c.strokeStyle = '#1d212a'; c.lineWidth = 1; c.beginPath(); c.moveTo(L, y); c.lineTo(w, y); c.stroke();
+    c.fillStyle = '#5b6273'; c.textAlign = 'right'; c.fillText(v, L - 6, y);
+  }
+  c.textAlign = 'left'; c.textBaseline = 'alphabetic'; c.fillStyle = '#5b6273';
+  for (let s = 30; s >= 0; s -= 5) c.fillText(s ? `-${s}s` : 'now', Math.min(x(now - s*1000) - (s ? 10 : 22), w - 26), h - 4);
+  // threshold lines
+  const line = (v, col, dash, text, below) => { const y = rateY(v, h);
+    c.strokeStyle = col; c.lineWidth = dash ? 1 : 2; c.setLineDash(dash || []); c.beginPath(); c.moveTo(L, y); c.lineTo(w, y); c.stroke(); c.setLineDash([]);
+    c.fillStyle = col; c.font = '600 11px system-ui'; c.fillText(text, L + 6, below ? y + 13 : y - 5); };
+  line(walk, '#4cc38a', [4, 4], `walk from ${walk}`);
+  if (det.running) line(run - det.T.RUN_HYST_SPM, 'rgba(245,85,74,.5)', [2, 4], `back to walk under ${run - det.T.RUN_HYST_SPM}`, true);
+  line(run, rateDrag ? '#ff8a80' : '#f5554a', null, `run from ${run}  (drag me)`);
+  // state strip along the bottom
+  for (let i = 1; i < rateHist.length; i++){ const a = rateHist[i-1], b = rateHist[i];
+    c.fillStyle = {still:'#6b7280', walk:'#4cc38a', run:'#f5554a'}[b.g]; c.fillRect(x(a.t), h - 16, x(b.t) - x(a.t) + 0.5, 3); }
+  // a tick for every counted step: left on the upper row, right on the lower
+  for (const m of stepMarks){ c.fillStyle = m.id === 'L' ? '#3fd0c0' : '#f5a54a'; c.fillRect(x(m.t) - 1, m.id === 'L' ? h - 30 : h - 24, 2, 6); }
+  // the three rate lines
+  for (const [k, col, wid] of [['L', '#3fd0c0', 1.6], ['R', '#f5a54a', 1.6], ['both', '#ffffff', 2.4]]){
+    c.strokeStyle = col; c.lineWidth = wid; c.beginPath(); let pen = false;
+    for (const p of rateHist){ if (p[k] === null){ pen = false; continue; } const X = x(p.t), Y = rateY(p[k], h); pen ? c.lineTo(X, Y) : c.moveTo(X, Y); pen = true; }
+    c.stroke();
+  }
+}
+let rateDrag = false;
+function rateFromEvent(e){ const r = $('rateCv').getBoundingClientRect(), h = r.height, y = e.clientY - r.top;
+  return (h - 18 - y) / (h - 26) * RATE_TOP; }
+function buildRates(){
+  setRunSpm(load('runSpm', RUN_DEFAULT), false);
+  $('runHyst').textContent = det.T.RUN_HYST_SPM;
+  $('runSpm').oninput = e => setRunSpm(+e.target.value);
+  $('runSpmReset').onclick = () => setRunSpm(RUN_DEFAULT);
+  const cv = $('rateCv');
+  cv.addEventListener('pointerdown', e => { if (Math.abs(rateFromEvent(e) - det.T.RUN_SPM) < 14){ rateDrag = true; cv.setPointerCapture(e.pointerId); } });
+  cv.addEventListener('pointermove', e => {
+    if (rateDrag) setRunSpm(rateFromEvent(e));
+    else cv.style.cursor = Math.abs(rateFromEvent(e) - det.T.RUN_SPM) < 14 ? 'ns-resize' : 'default';
+  });
+  const end = () => { rateDrag = false; };
+  cv.addEventListener('pointerup', end); cv.addEventListener('pointercancel', end);
+}
+
+// ===================== go =====================
+$('startBtn').onclick = start;
+$('bleL').onclick = () => connectBLE('L');
+$('bleR').onclick = () => connectBLE('R');
+$('usbBtn').onclick = connectUSB;
+document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => showTab(b.dataset.tab));
+buildPlay();
+buildRates();
+buildMonitor();
+loadSavedSounds();
+setInterval(() => {
+  const cur = det.update(performance.now());
+  if (cur.id !== playedId){ playedId = cur.id; playMovement(cur); }
+}, 25);
+setInterval(drawMonitor, 100);
+setInterval(sampleRates, 100);
+(function frame(){ drawPlay(); if (tab === 'play') drawPressure(performance.now()); requestAnimationFrame(frame); })();
+window.shoeApp = {feet, det, rateHist, setRunSpm, ingest, decodePacket, parseCsv, slots, slotForFileName, get playing(){ return playing && playing.key; }, get started(){ return started; }};
+</script>
 </body>
 </html>
