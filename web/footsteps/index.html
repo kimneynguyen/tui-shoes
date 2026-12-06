@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>Laser footsteps</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Ccircle cx='8' cy='8' r='4' fill='%231c1915'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="footsteps.css">
+</head>
+<body>
+<main>
+  <header>
+    <div>
+      <h1>Laser footsteps</h1>
+      <p class="lede">A step is the distance leaving the floor and coming back.</p>
+    </div>
+    <aside class="fsr" aria-label="Ball and heel pressure, for comparison">
+      <p class="kicker">For comparison</p>
+      <p><span>Ball</span> <strong id="ball">—</strong></p>
+      <p><span>Heel</span> <strong id="heel">—</strong></p>
+    </aside>
+  </header>
+
+  <button id="connect" type="button">Connect shoe</button>
+  <p class="status"><span id="status" role="status">Not connected.</span> <span id="rate" aria-hidden="true"></span></p>
+  <p class="hint">Pick a shoe whose name starts with MusicShoe. The one on the bench is MusicShoe-L, a0:f2:62:77:82:ae.</p>
+
+  <section class="hero" aria-live="polite" aria-atomic="true">
+    <p id="count">0</p>
+    <p class="caption">steps</p>
+  </section>
+
+  <dl class="readouts">
+    <div>
+      <dt>Distance</dt>
+      <dd id="dist">—</dd>
+    </div>
+    <div>
+      <dt>tofUp</dt>
+      <dd id="foot">—</dd>
+    </div>
+    <div>
+      <dt>Lift time</dt>
+      <dd><span id="lift">—</span> <span id="liftNote" class="note"></span></dd>
+    </div>
+  </dl>
+
+  <p class="floor">The shoe learns the floor distance on its own while it sits on the floor.</p>
+
+  <section>
+    <div class="list-head">
+      <h2>Recent steps</h2>
+      <button id="reset" type="button">Reset count</button>
+    </div>
+    <div class="cols" aria-hidden="true"><span>Time</span><span>Air</span></div>
+    <ul id="log"></ul>
+    <p id="empty" class="empty">No steps yet. Lift the shoe and set it back down.</p>
+  </section>
+</main>
+<script type="module" src="footsteps.js"></script>
+</body>
+</html>
