@@ -143,7 +143,7 @@ pre.log{background:#07080b;border:1px solid var(--line);border-radius:8px;height
   </section>
 
   <section class="panel full" id="pressPanel">
-    <h2>Pressure <span class="tag">raw force from each shoe's sensor (0-4095), every packet, last 10 s. Not tied to steps.</span></h2>
+    <h2>Pressure <span class="tag">ball of the foot (0-4095), every packet, last 10 s. Not tied to steps. Heel and distance are in each shoe's box.</span></h2>
     <div class="pressTop">
       <div class="pressFoot" id="pressL">
         <span style="color:var(--L);font-weight:700;width:44px">Left</span>
@@ -280,7 +280,7 @@ const $ = id => document.getElementById(id);
 const det = new MovementDetector({ requireTurns: load('requireTurns', true), onLog: text => logEvent(null, text) });
 
 // ===================== feet (for the display) =====================
-function emptyData(){ return {state:0, spins:0, flags:0, spinPct:0, fsr:0, steps:0, stepMs:0, pitch:0, roll:0, peakG:0, gyro:0, yaw:0, event:0, events:0, pose:0, air10:0}; }
+function emptyData(){ return {state:0, spins:0, flags:0, spinPct:0, fsr:0, steps:0, stepMs:0, pitch:0, roll:0, peakG:0, gyro:0, yaw:0, event:0, events:0, pose:0, air10:0, heel:0, distMm:0, liftMs:0}; }
 function mkFoot(id){ return { id, d:emptyData(), src:'', lastLive:0, pkts:0, rate:0, hist:[], lastState:null, lastPose:null }; }
 const feet = {L:mkFoot('L'), R:mkFoot('R')};
 const isLive = (f, now = performance.now()) => now - f.lastLive < LIVE_MS;
@@ -304,22 +304,30 @@ function ingest(id, d, src, rawLine){
   det.ingest(id, d, now);
 }
 
-// 20 bytes, see xiao_foot/packet.h
+// 26 bytes, see xiao_foot/packet.h. The first 20 are the original packet.
+// heel, distMm and liftMs are only present when the shoe sent the longer packet.
 function decodePacket(v){
-  return { state:v.getUint8(0), spins:v.getUint8(1), flags:v.getUint8(2), spinPct:v.getUint8(3),
+  const d = { state:v.getUint8(0), spins:v.getUint8(1), flags:v.getUint8(2), spinPct:v.getUint8(3),
     fsr:v.getUint16(4,true), steps:v.getUint16(6,true), stepMs:v.getUint16(8,true),
     pitch:v.getInt8(10), roll:v.getInt8(11), peakG:v.getUint8(12)/16, gyro:v.getUint8(13)*8,
-    yaw:v.getInt16(14,true), event:v.getUint8(16), events:v.getUint8(17), pose:v.getUint8(18), air10:v.getUint8(19) };
+    yaw:v.getInt16(14,true), event:v.getUint8(16), events:v.getUint8(17), pose:v.getUint8(18), air10:v.getUint8(19),
+    heel:0, distMm:0, liftMs:0 };
+  if (v.byteLength >= 22) d.heel = v.getUint16(20, true);
+  if (v.byteLength >= 24) d.distMm = v.getUint16(22, true);
+  if (v.byteLength >= 26) d.liftMs = v.getUint16(24, true);
+  return d;
 }
-// USB line: FOOT,state,spins,spinPct,fsr,steps,stepMs,pitch,roll,peakG,yawRate,gyro,flags,event,events,pose,air10
+// USB line: FOOT,state,spins,spinPct,fsr,steps,stepMs,pitch,roll,peakG,yawRate,gyro,flags,event,events,pose,air10,heel,distMm,liftMs
+// A line from an older shoe stops at air10 (17 fields) and still parses.
 const CSV_FIELDS = 17;
 function parseCsv(p){
   const n = p.slice(1).map(Number);
   return { state:n[0], spins:n[1], spinPct:n[2], fsr:n[3], steps:n[4], stepMs:n[5], pitch:n[6], roll:n[7], peakG:n[8]/16,
-    yaw:n[9], gyro:n[10]*8, flags:n[11], event:n[12], events:n[13], pose:n[14], air10:n[15] };
+    yaw:n[9], gyro:n[10]*8, flags:n[11], event:n[12], events:n[13], pose:n[14], air10:n[15],
+    heel:n.length > 16 ? n[16] : 0, distMm:n.length > 17 ? n[17] : 0, liftMs:n.length > 18 ? n[18] : 0 };
 }
 function packetToCsv(id, d){
-  return [id, d.state, d.spins, d.spinPct, d.fsr, d.steps, d.stepMs, d.pitch, d.roll, Math.round(d.peakG*16), d.yaw, Math.round(d.gyro/8), d.flags, d.event, d.events, d.pose, d.air10].join(',');
+  return [id, d.state, d.spins, d.spinPct, d.fsr, d.steps, d.stepMs, d.pitch, d.roll, Math.round(d.peakG*16), d.yaw, Math.round(d.gyro/8), d.flags, d.event, d.events, d.pose, d.air10, d.heel || 0, d.distMm || 0, d.liftMs || 0].join(',');
 }
 
 // ===================== sounds =====================
@@ -512,7 +520,9 @@ function buildPlay(){
       <h2><span class="dot" id="pdot${id}"></span> ${FOOT_NAME[id]} shoe <span class="tag" id="plink${id}">not connected</span></h2>
       <div class="footrow"><span class="badge big" id="pstate${id}">-</span><span class="badge" id="ppose${id}" style="background:#3a404d;color:var(--text)">-</span></div>
       <div class="kv" style="margin-top:8px">
-        <span>Pressure (raw, 0-4095)</span><b><span class="bar" style="display:inline-block;width:90px;vertical-align:middle;margin-right:6px"><i id="pfsrBar${id}" style="--c:var(--${id})"></i></span><span id="pfsr${id}">-</span></b>
+        <span>Ball (raw, 0-4095)</span><b><span class="bar" style="display:inline-block;width:90px;vertical-align:middle;margin-right:6px"><i id="pfsrBar${id}" style="--c:var(--${id})"></i></span><span id="pfsr${id}">-</span></b>
+        <span>Heel (raw, 0-4095)</span><b id="pheel${id}">-</b>
+        <span>Distance / air</span><b id="pdist${id}">-</b>
         <span>Foot down</span><b><span class="lamp" id="pdown${id}"></span></b>
         <span>Tilt (pitch / roll)</span><b id="ptilt${id}">-</b>
         <span>Last one-foot event</span><b id="pev${id}">-</b>
@@ -569,6 +579,8 @@ function drawPlay(){
     $('ppose'+id).textContent = live ? (POSE_NAMES[d.pose] || '?') : '-';
     $('pfsr'+id).textContent = live ? d.fsr : '-';
     $('pfsrBar'+id).style.width = (live ? clamp(d.fsr / 4095, 0, 1) * 100 : 0) + '%';
+    $('pheel'+id).textContent = live ? d.heel : '-';
+    $('pdist'+id).textContent = !live ? '-' : !(d.flags & 0x20) ? 'no sensor' : `${d.distMm ? d.distMm + ' mm' : 'no target'}${d.liftMs ? `, ${d.flags & 0x40 ? 'up ' : ''}${d.liftMs} ms` : ''}`;
     $('pdown'+id).className = 'lamp' + (live && (d.flags & 2) ? ' on' : '');
     $('ptilt'+id).textContent = live ? `${d.pitch}° / ${d.roll}°` : '-';
     $('pev'+id).textContent = live && d.events ? `${EVENT_NAMES[d.event] || d.event} (#${d.events})` : '-';
@@ -598,9 +610,12 @@ function buildMonitor(){
         <div class="comp" data-k="cLink"><h3>Link</h3><div class="kv">
           <span>From</span><b data-k="src">-</b><span>Packets / s</span><b data-k="rate">0</b>
           <span>Last data</span><b data-k="age">never</b></div></div>
-        <div class="comp" data-k="cFsr"><h3>Pressure sensor (D0)</h3>
+        <div class="comp" data-k="cFsr"><h3>Ball pressure (D0)</h3>
           <div class="row"><span>Pressure</span><div class="bar"><i data-k="fsrBar" style="--c:var(--${id})"></i></div><span class="num" data-k="fsr">0</span></div>
           <div class="kv"><span>Foot down</span><b><span class="lamp" data-k="down"></span></b><span>Touching</span><b><span class="lamp" data-k="touch"></span></b></div></div>
+        <div class="comp" data-k="cHeel"><h3>Heel (D1) and distance</h3>
+          <div class="row"><span>Heel</span><div class="bar"><i data-k="heelBar" style="--c:var(--${id})"></i></div><span class="num" data-k="heel">0</span></div>
+          <div class="kv"><span>Distance</span><b data-k="dist">-</b><span>Off the floor</span><b data-k="lift">-</b></div></div>
         <div class="comp wide" data-k="cImu"><h3>Gyro board (MPU-6050) <span class="lamp" data-k="imuOk"></span> <span data-k="imuTxt" style="text-transform:none;letter-spacing:0"></span></h3>
           <div class="comps" style="gap:0 16px">
             <div>
@@ -655,9 +670,13 @@ function drawMonitor(){
     r.src.textContent = live ? f.src : (any ? `${f.src} (stopped)` : 'nothing yet');
     r.rate.textContent = f.rate;
     r.age.textContent = any ? (now - f.lastLive < 1000 ? `${Math.round(now - f.lastLive)} ms ago` : `${((now - f.lastLive)/1000).toFixed(1)} s ago`) : 'never';
-    for (const c of ['cLink','cFsr','cImu','cSteps','cSpin']) r[c].classList.toggle('off', !live);
+    for (const c of ['cLink','cFsr','cHeel','cImu','cSteps','cSpin']) r[c].classList.toggle('off', !live);
 
     setBar(r.fsrBar, d.fsr/4095); r.fsr.textContent = d.fsr;
+    setBar(r.heelBar, (d.heel || 0)/4095); r.heel.textContent = d.heel || 0;
+    const tofOk = (d.flags & 0x20) !== 0;
+    r.dist.textContent = !any ? '-' : !tofOk ? 'no sensor' : (d.distMm ? d.distMm + ' mm' : 'no target');
+    r.lift.textContent = !tofOk ? '-' : (d.flags & 0x40) ? `up ${d.liftMs} ms` : (d.liftMs ? d.liftMs + ' ms' : '-');
     r.down.className = 'lamp' + ((d.flags & 2) ? ' on' : '');
     r.touch.className = 'lamp' + ((d.flags & 8) ? ' on' : '');
     const imuOk = (d.flags & 1) !== 0;
@@ -800,7 +819,7 @@ async function connectBLE(id){
     const onData = e => {
       const v = e.target.value;
       if (v.byteLength >= 20) ingest(foot, decodePacket(v), 'Bluetooth');
-      else logDbg(foot, `Bluetooth packet was ${v.byteLength} bytes, expected 20. Is the XIAO running xiao_foot?`);
+      else logDbg(foot, `Bluetooth packet was ${v.byteLength} bytes, expected 26. Is the XIAO running xiao_foot?`);
     };
     const run = async () => {
       if (ch) ch.removeEventListener('characteristicvaluechanged', onData);

@@ -1,6 +1,6 @@
 # Sound Effect Shoes
 
-Two shoes that play a different sound for each of **15 movements**. Each shoe has a XIAO ESP32-C6, an MPU-6050 gyro board and one pressure sensor (FSR) in the sole, and streams to the laptop app over Bluetooth.
+Two shoes that play a different sound for each of **15 movements**. Each shoe has a XIAO ESP32-C6, an MPU-6050 gyro board, two pressure sensors (one under the ball of the foot, one under the heel) and a VL53L1X distance sensor, and streams to the laptop app over Bluetooth.
 
 > **Not tested on real shoes yet.** The movement detection compiles for the XIAO ESP32-C6 (esp32 core 3.3.12) and passes the laptop tests (`tests/logic_test`, `tests/movement_test`), but every threshold is a first guess. Expect to tune them (see [Tuning the movements](#tuning-the-movements)).
 
@@ -101,14 +101,15 @@ Each shoe has **one board now: the XIAO ESP32-C6**. It reads the sensors and sen
 | Tab | What it does |
 |---|---|
 | `config.h` | **Start here.** FOOT, parts on/off, demo mode, which way the gyro board faces, and every one-foot threshold |
-| `fsr_sensor.h` | Pressure sensor |
+| `fsr_sensor.h` | Ball and heel pressure sensors |
 | `imu.h` | MPU-6050 gyro board |
-| `motion.h` | Steps, spins, still / walk / run / spin, foot pose, and stomp / toe tap / kick / shuffle |
-| `packet.h` | The 20 bytes each shoe sends |
+| `tof.h` | VL53L1X distance sensor |
+| `motion.h` | Steps, spins, still / walk / run / spin, foot pose, stomp / toe tap / kick / shuffle, and air time from the distance sensor |
+| `packet.h` | The 26 bytes each shoe sends (the first 20 are the original packet) |
 
 Before you upload, set `FOOT` to `'L'` or `'R'` in `xiao_foot/config.h`. The Bluetooth name is `MusicShoe-L` or `MusicShoe-R`. Also set `FORWARD_AXIS` / `FORWARD_SIGN` to match how the gyro board sits (see [Setting up the gyro direction](#setting-up-the-gyro-direction)).
 
-**Update both shoes and the app together.** The 20-byte packet changed (it's still 20 bytes, so it fits one Bluetooth message), so an old shoe with the new app, or a new shoe with the old app, shows nonsense.
+**Update both shoes and the app together.** The packet is 26 bytes. The first 20 are unchanged, so an older app still reads gait, the ball pressure and the gyro. The 6 new bytes are the heel reading and the distance sensor's distance and air time. An older shoe (20 bytes) still connects; those three just read as zero.
 
 ## Parts (for both shoes)
 
@@ -117,8 +118,9 @@ Before you upload, set `FOOT` to `'L'` or `'R'` in `xiao_foot/config.h`. The Blu
 | Breadboard | 2 |
 | XIAO ESP32-C6 (pre-soldered) | 2 (+1 spare) |
 | GY-521 MPU-6050 gyro (pre-soldered) | 2 (+1 spare) |
-| FSR pressure sensor | 2 (+1 spare) |
-| 10k resistor for the FSR | 2 |
+| FSR pressure sensor (ball and heel on each shoe; the two tabs are identical) | 4 (+1 spare) |
+| 10k resistor, one per FSR | 4 |
+| VL53L1X distance sensor | 2 |
 | 100 uF capacitor (optional) | 2 |
 | Jumper wires | a bunch |
 | USB power bank + USB-C cable | 2 |
@@ -128,10 +130,12 @@ Before you upload, set `FOOT` to `'L'` or `'R'` in `xiao_foot/config.h`. The Blu
 Everything runs on **3.3 V from the XIAO's 3V3 pin**. **Never use the XIAO's 5V pin.**
 
 - **Rails:** XIAO 3V3 → breadboard + rail, XIAO GND → − rail.
-- **Pressure sensor (FSR):** one leg → + rail, other leg → XIAO **D0**, 10k resistor from D0 → − rail.
+- **Ball pressure sensor (FSR):** one leg → + rail, other leg → XIAO **D0**, 10k resistor from D0 → − rail.
+- **Heel pressure sensor (FSR):** the same tab and the same circuit on XIAO **D1**. One leg → + rail, other leg → **D1**, 10k resistor from D1 → − rail.
 - **Gyro (MPU-6050):** VCC → + rail, GND → − rail, SDA → XIAO **D4**, SCL → XIAO **D5**. Leave XDA, XCL, AD0 and INT empty. It can sit any way up.
+- **Distance (VL53L1X):** VIN → + rail (3.3 V), GND → − rail, SDA → the same **D4** wire, SCL → the same **D5** wire, XSHUT → XIAO **D3**. Leave GPIO1 unconnected. It answers at **0x29**.
 - **Power:** power bank → the XIAO's USB-C port.
-- Later, the TCS34725 color sensor goes on the same SDA/SCL wires (address 0x29).
+- **Leave the TCS34725 color sensor unplugged.** Its address is also 0x29 and it cannot be changed, so it collides with the VL53L1X. The 5V pin stays empty.
 
 ## Uploading to the XIAO
 
@@ -140,7 +144,7 @@ Everything runs on **3.3 V from the XIAO's 3V3 pin**. **Never use the XIAO's 5V 
    Then Boards Manager → install "esp32 by Espressif".
 2. Plug the XIAO into the laptop with a USB-C data cable.
 3. Tools → Board → esp32 → **XIAO_ESP32C6**. Tools → USB CDC On Boot → **Enabled**. Tools → Port → the `usbmodem` one.
-4. First upload `tests/xiao_sensor_test` and open the Serial Monitor at **115200**. All lines should say PASS (press the FSR once). Then upload `xiao_foot`.
+4. First upload `tests/xiao_sensor_test` and open the Serial Monitor at **115200**. All lines should say PASS (press the ball tab and the heel tab once, and aim the VL53L1X at something nearby). Then upload `xiao_foot`.
 5. No port, or the upload fails: hold the XIAO's **B** (BOOT) button, tap **R** (RESET), let go of B, and upload again.
 
 ## Opening the app
@@ -250,7 +254,7 @@ Keys `1` to `5` and `7` print `name:value` pairs, so **Tools → Serial Plotter*
 
 ### Turning parts off
 
-In `xiao_foot/config.h`, set `USE_FSR` or `USE_IMU` to `0` and upload. The shoe keeps working without that part. With `USE_FSR 0`, steps come from hits on the gyro board instead. To try that while keeping the FSR on, set `STEPS_FROM_FSR 0`.
+In `xiao_foot/config.h`, set `USE_FSR`, `USE_HEEL`, `USE_IMU` or `USE_TOF` to `0` and upload. The shoe keeps working without that part. With `USE_FSR 0`, steps come from hits on the gyro board instead. To try that while keeping the ball FSR on, set `STEPS_FROM_FSR 0`. The heel does not count steps; it is an extra reading. The distance sensor's air time is separate from the accelerometer's.
 
 Set `DEMO_MODE 1` to test Bluetooth and the app with **no sensors**. Every 3 seconds the XIAO makes up the next of: still, walk, run, spin, tiptoe, heel, side, sky, stomp, toe tap, kick, shuffle.
 
@@ -260,10 +264,10 @@ Movement detection needs **both** parts. Without the gyro board there's no pose,
 
 | Sketch | Board | Checks |
 |---|---|---|
-| `xiao_sensor_test` | XIAO | **Start here.** Everything at once with PASS / FAIL: I2C scan (and SDA/SCL swapped), gyro, color sensor if fitted, pressure sensor. Type `c` to check again |
-| `fsr_test` | XIAO | The pressure sensor alone: value, lowest, highest (Serial Plotter works) |
+| `xiao_sensor_test` | XIAO | **Start here.** Everything at once with PASS / FAIL: I2C scan (and SDA/SCL swapped), gyro, VL53L1X distance, ball FSR, heel FSR. Type `c` to check again |
+| `fsr_test` | XIAO | Both pressure sensors: ball on D0 and heel on D1 (Serial Plotter works) |
 | `imu_test` | XIAO | The gyro board alone: found or not, accel and gyro numbers |
-| `i2c_scanner` | XIAO | Who answers on SDA/SCL: the gyro (0x68), later the color sensor (0x29) |
+| `i2c_scanner` | XIAO | Who answers on SDA/SCL: the gyro (0x68) and the VL53L1X (0x29). The TCS34725 stays unplugged |
 | `logic_test` | Laptop | Runs `motion.h` on made-up data: walk, run, spin, still, every pose, stomp, kick, toe tap, shuffle, and things that must not count |
 | `movement_test` | Laptop (Node) | Runs `sampler/movements.js` on made-up packets from both shoes: all 15 movements, plus walking/running not being jumps or hops, jump landings not being stomps, one shoe only |
 
@@ -325,7 +329,8 @@ Volume: each slot has its own volume, plus the master volume at the top. The app
 ## If something goes wrong
 
 - **`gyro NOT FOUND`** (key `2`, or the Monitor's gyro lamp is red): SDA and SCL are swapped, or VCC isn't plugged in. Run `xiao_sensor_test`, which says if they're swapped.
-- **Pressure stays at 0**: the FSR's wires or its D0 wire aren't in the same breadboard row. **Pressure stuck near 4095**: the 10k resistor to the − rail is missing.
+- **Ball pressure stays at 0**: the ball FSR's wires or its D0 wire aren't in the same breadboard row. **Stuck near 4095**: the 10k resistor to the − rail is missing. The heel on D1 fails the same way.
+- **Distance sensor not found**: VIN must be 3.3 V (not the 5V pin), XSHUT must go to D3, and the TCS34725 must stay unplugged because it uses the same address, 0x29. GPIO1 stays empty.
 - **Shoe isn't in the Bluetooth list**: connect from the app's Connect button, not macOS Bluetooth settings. Open the app at `http://localhost:8000` in Chrome, and allow Chrome under System Settings > Privacy & Security > Bluetooth. Key `6` should say "advertising, waiting for the laptop". If it says "NOT advertising", or the boot line says BROWNOUT, it's a power problem: try a USB cable straight from the laptop. Still missing? Install nRF Connect (free) on a phone and scan: if `MusicShoe-L` shows up there, the shoe is fine and the problem is on the laptop side. Quit Chrome fully and try again. In Chrome, `chrome://bluetooth-internals` → Devices → Start scan lists everything the laptop hears, with signal strength. macOS often shows a shoe under an **old name** (e.g. the name of a sketch it ran before, or the other shoe's name): in the Connect popup, pick any shoe listed. The app asks the shoe which foot it is and uses it as that foot, and the log says so. If macOS Bluetooth settings list `MusicShoe-L` (or an old name for it), click **Forget This Device**, then turn Bluetooth off and on.
 - **The shoe switches off after ~30 seconds**: the power bank turns itself off at low current. Use its "always on" / low-current mode.
 - **The app can't open USB**: close the Arduino Serial Monitor first. Only one program can use the port.

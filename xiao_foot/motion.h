@@ -89,6 +89,59 @@ private:
   bool blocked = false;       // after a drop: wait for normal gravity before looking again
 };
 
+// ---------------------------------------------------------------------
+// Air time from the distance sensor: the foot is off the floor when the
+// VL53L1X reads farther than the distance it learned on the floor.
+// A foot held up counts. The accelerometer's AirDetector only counts free-fall.
+// Pass valid = false to hold the current state (a missed sample, or the foot
+// tilted so the laser no longer sees the floor).
+// ---------------------------------------------------------------------
+class RangeAir {
+public:
+  uint16_t mm = 0;            // last valid distance
+  bool clear = false;         // off the floor right now
+  bool landed = false;        // true only on the sample a landing happened
+  uint16_t lastAirMs = 0;     // how long the last time off the floor lasted
+  uint16_t floorMm = 0;       // learned distance while the shoe is on the floor
+  bool floorKnown = false;
+
+  void update(uint32_t now, uint16_t distMm, bool valid) {
+    landed = false;
+    if (!valid || distMm < TOF_MIN_MM) return;
+    mm = distMm;
+    bool near = floorKnown && distMm <= floorMm + TOF_FLOOR_BAND_MM;
+    if (!floorKnown || distMm + 20 < floorMm) { floorMm = distMm; floorKnown = true; }
+    else if (near && !clear) floorMm = (uint16_t)((floorMm * 7u + distMm) / 8u);
+    bool up = floorKnown && distMm > floorMm + TOF_CLEAR_MM;
+    if (!clear) {
+      if (up) {
+        if (!upSince) upSince = now;
+        if (now - upSince >= TOF_CLEAR_MIN_MS) { clear = true; sinceMs = upSince; }
+      } else upSince = 0;
+      return;
+    }
+    if (!up && near) {
+      uint32_t air = now - sinceMs;
+      lastAirMs = (uint16_t)(air > 60000 ? 60000 : air);
+      clear = false; landed = true; upSince = 0;
+    }
+  }
+
+  // The sensor stopped answering. End an open lift so it does not stay "up" forever.
+  void sensorLost(uint32_t now) {
+    landed = false;
+    if (!clear) { upSince = 0; return; }
+    uint32_t air = sinceMs ? now - sinceMs : 0;
+    lastAirMs = (uint16_t)(air > 60000 ? 60000 : air);
+    clear = false; landed = true; upSince = 0;
+  }
+
+  uint32_t airFor(uint32_t now) const { return clear ? now - sinceMs : 0; }
+
+private:
+  uint32_t upSince = 0, sinceMs = 0;
+};
+
 class StepDetector {
 public:
   uint16_t count = 0;

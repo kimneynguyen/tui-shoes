@@ -243,6 +243,21 @@ int main() {
     CHECK(s.counts[EVENT_SHUFFLE] + s.counts[EVENT_STOMP] + s.counts[EVENT_KICK] + s.counts[EVENT_TOE_TAP] == 0,
           "standing still: no events at all"); }
 
+  printf("Distance air time (laser, not the accelerometer)\n");
+  { RangeAir a; uint32_t t = 0;
+    auto feed = [&](uint16_t mm, int ms) { for (int i = 0; i < ms; i += 10) { t += 10; a.update(t, mm, true); } };
+    feed(50, 200);
+    CHECK(!a.clear && a.floorKnown && a.floorMm <= 60, "on the floor: learns the floor, not in the air");
+    feed(400, 300);
+    CHECK(a.clear, "400 mm above the floor is off the floor");
+    feed(50, 80);
+    CHECK(!a.clear && a.lastAirMs >= 250 && a.lastAirMs <= 400, "coming back to the floor records that air time");
+    uint16_t before = a.lastAirMs;
+    feed(55, 300);
+    CHECK(!a.clear && a.lastAirMs == before, "standing still adds no laser air time");
+    feed(0, 200);
+    CHECK(!a.clear && a.lastAirMs == before, "a missing reading does not invent a landing or a lift"); }
+
   printf("\n%s (%d failed)\n", failures ? "SOME TESTS FAILED" : "ALL PASSED", failures);
   return failures ? 1 : 0;
 }

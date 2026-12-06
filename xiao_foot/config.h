@@ -7,8 +7,10 @@
 
 // ---------- Turn parts on/off (for debugging one part at a time) ----------
 // Set a part to 0 to run the shoe without it. Everything else keeps working.
-#define USE_FSR   1            // pressure sensor in the sole (D0)
+#define USE_FSR   1            // ball-of-foot pressure sensor (D0)
+#define USE_HEEL  1            // heel pressure sensor (D1). Same kind of tab as the ball.
 #define USE_IMU   1            // MPU-6050 gyro on the breadboard (D4 SDA / D5 SCL)
+#define USE_TOF   1            // VL53L1X distance sensor (D4 SDA / D5 SCL, XSHUT on D3, address 0x29)
 
 // 1 = no sensors needed: every 3 seconds makes up still, walk, run, spin, then
 // tiptoe, heel, side, sky, then stomp, toe tap, kick, shuffle,
@@ -27,10 +29,14 @@
 
 // ---------- Pins and addresses ----------
 // The labels printed on the XIAO: D0 = A0, D4 = SDA, D5 = SCL.
-#define FSR_PIN     D0
-#define SDA_PIN     D4
+// Ball and heel are the same FSR tab: one leg to 3.3 V, the other to the pin, 10k from the pin to GND.
+#define FSR_PIN     D0         // ball of the foot
+#define HEEL_PIN    D1         // heel
+#define TOF_XSHUT   D3         // VL53L1X XSHUT (active low). Its GPIO1 pin stays unconnected.
+#define SDA_PIN     D4         // shared by the MPU-6050 and the VL53L1X
 #define SCL_PIN     D5
 #define MPU_ADDR    0x68       // 0x69 if the GY-521 AD0 pin is wired to VCC
+#define TOF_ADDR    0x29       // VL53L1X default. Leave the TCS34725 unplugged: it uses 0x29 too and cannot move.
 
 // ---------- Pressure sensor (0..4095, FSR from 3.3 V with 10k to GND) ----------
 // The shoe learns how hard this person presses (peak) and what the sensor reads
@@ -52,6 +58,16 @@
 #define AIR_MIN_MS        40     // ...for at least this long (shorter dips are bumps)
 #define AIR_LAND_G        1.20f  // a hit over this (g) ends the time in the air
 #define AIR_MAX_MS        2000   // weightless longer than this is a dropped shoe, not air time
+
+// ---------- Distance sensor (VL53L1X, sole facing the floor) ----------
+// Long mode, about 40 mm to 4 m. The shoe learns the distance while it is on
+// the floor, then calls the foot "off the floor" once the reading is
+// TOF_CLEAR_MM farther than that. That time is the laser's air time: a foot
+// held up counts, which the accelerometer (free-fall only) does not.
+#define TOF_CLEAR_MM      80     // this far above the learned floor = off the floor
+#define TOF_FLOOR_BAND_MM 40     // readings within this of the floor can update the floor
+#define TOF_MIN_MM        30     // closer than this is not a real floor (the sensor's own minimum is ~40 mm)
+#define TOF_CLEAR_MIN_MS  40     // off the floor for less than this is a bump, not air time
 
 #define STEP_MIN_MS       250  // two steps closer than this count as one
 #define STEP_MAX_GAP_MS   2000 // a pause longer than this starts fresh

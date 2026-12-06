@@ -55,12 +55,17 @@ const setStatus = t => { $('status').textContent = t; };
 const warn = t => { $('warn').style.display = t ? '' : 'none'; $('warn').textContent = t || ''; };
 const NAME = {L:'left', R:'right'}, OTHER = {L:'R', R:'L'};
 
-// 20 bytes, see xiao_foot/packet.h
+// 26 bytes, see xiao_foot/packet.h. The first 20 match the original packet.
 function decodePacket(v){
-  return { state:v.getUint8(0), spins:v.getUint8(1), flags:v.getUint8(2), spinPct:v.getUint8(3),
+  const d = { state:v.getUint8(0), spins:v.getUint8(1), flags:v.getUint8(2), spinPct:v.getUint8(3),
     fsr:v.getUint16(4,true), steps:v.getUint16(6,true), stepMs:v.getUint16(8,true),
     pitch:v.getInt8(10), roll:v.getInt8(11), peakG:v.getUint8(12)/16, gyro:v.getUint8(13)*8,
-    yaw:v.getInt16(14,true), event:v.getUint8(16), events:v.getUint8(17), pose:v.getUint8(18), air10:v.getUint8(19) };
+    yaw:v.getInt16(14,true), event:v.getUint8(16), events:v.getUint8(17), pose:v.getUint8(18), air10:v.getUint8(19),
+    heel:0, distMm:0, liftMs:0 };
+  if (v.byteLength >= 22) d.heel = v.getUint16(20, true);
+  if (v.byteLength >= 24) d.distMm = v.getUint16(22, true);
+  if (v.byteLength >= 26) d.liftMs = v.getUint16(24, true);
+  return d;
 }
 
 const mkFoot = () => ({ d:null, last:0, lastT:0, turn:0, hist:[], upSince:0, dev:null, name:'', said:'', pkts:0, rate:0 });
@@ -134,7 +139,8 @@ function draw(){
     $('dot' + id).classList.toggle('live', live);
     $('info' + id).textContent = !f.dev ? 'not connected'
       : `"${f.name}"${f.said ? `, says it is the ${NAME[f.said]} shoe` : ", doesn't say which foot"} · ${live ? f.rate + ' packets/s' : 'no data'}`
-        + (live && f.d ? ((f.d.flags & 1) ? ' · gyro OK' : ' · GYRO NOT FOUND (check its wiring; pitch/roll/yaw read 0)') : '');
+        + (live && f.d ? ((f.d.flags & 1) ? ' · gyro OK' : ' · GYRO NOT FOUND (check its wiring; pitch/roll/yaw read 0)') : '')
+        + (live && f.d ? ` · heel ${f.d.heel} · ${f.d.flags & 0x20 ? (f.d.distMm ? f.d.distMm + ' mm' : 'no target') : 'no distance sensor'}${f.d.liftMs ? ` · laser ${f.d.flags & 0x40 ? 'up ' : ''}${f.d.liftMs} ms` : ''}` : '');
   }
   for (const c of CHARTS){
     drawChart(c, now);

@@ -1,29 +1,40 @@
 /*
-  XIAO-only sensor test (no Minima). Wiring: docs/xiao-only-rewiring.md
+  XIAO-only sensor test (no Minima).
 
   Board: XIAO_ESP32C6.  Tools > USB CDC On Boot: Enabled.
   Serial Monitor: 115200 baud.
 
+  Wiring, all on 3.3 V, nothing on the 5V pin:
+    ball FSR on D0, 10k to GND
+    heel FSR on D1, 10k to GND (the two tabs are identical)
+    MPU-6050 and VL53L1X share D4 SDA / D5 SCL
+    VL53L1X VIN 3.3 V, GND, XSHUT D3, GPIO1 unconnected, address 0x29
+    Leave the TCS34725 unplugged. It is also address 0x29.
+
   Every 10 seconds (or when you type c and press Enter) it prints a CHECK block:
     I2C bus     which devices answer on D4 (SDA) / D5 (SCL)
     GYRO        MPU-6050 at 0x68: identity, and about 1 g while the shoe sits still
-    COLOR       TCS34725 at 0x29 (fine to be missing until you add it)
-    PRESSURE    FSR on D0: needs to see "released" and "pressed" once to pass
-  In between, a live line twice a second:  pressure, tilt and spin numbers.
+    DISTANCE    VL53L1X at 0x29: chip id, and a distance in millimetres
+    BALL        FSR on D0: needs to see "released" and "pressed" once to pass
+    HEEL        FSR on D1: the same check
+  In between, a live line twice a second: ball, heel, distance, tilt and spin.
 */
 #include <Wire.h>
+#include "../../xiao_foot/tof.h"
 
 const uint8_t FSR_PIN = D0;
+const uint8_t HEEL_PIN = D1;
 const uint8_t SDA_PIN = D4;
 const uint8_t SCL_PIN = D5;
 const uint8_t GYRO_ADDR = 0x68;
-const uint8_t COLOR_ADDR = 0x29;
+const uint8_t TOF_ADDR_TEST = 0x29;
 
 const uint16_t FSR_RELEASED_MAX = 200;    // below this = foot off the sensor
 const uint16_t FSR_PRESSED_MIN = 1000;    // above this = a real press
 
-uint16_t fsrMin = 4095, fsrMax = 0;
+uint16_t fsrMin = 4095, fsrMax = 0, heelMin = 4095, heelMax = 0;
 bool gyroReady = false;
+Vl53l1x distance;
 unsigned long lastLine = 0, lastCheck = 0;
 
 bool answers(uint8_t addr) {
@@ -55,7 +66,7 @@ int scan(bool print) {
       Serial.print(" 0x"); if (a < 16) Serial.print('0'); Serial.print(a, HEX);
       if (a == GYRO_ADDR) Serial.print(" (gyro)");
       else if (a == 0x69) Serial.print(" (gyro with AD0 high)");
-      else if (a == COLOR_ADDR) Serial.print(" (color sensor)");
+      else if (a == TOF_ADDR_TEST) Serial.print(" (distance sensor, or a TCS34725 that must stay unplugged)");
     }
   }
   return n;
@@ -83,9 +94,9 @@ bool readGyro(float &ax, float &ay, float &az, float &gx, float &gy, float &gz) 
   return true;
 }
 
-uint16_t readFsr() {
+uint16_t readPin(uint8_t pin) {
   uint32_t sum = 0;
-  for (int i = 0; i < 4; i++) sum += analogRead(FSR_PIN);
+  for (int i = 0; i < 4; i++) sum += analogRead(pin);
   return sum / 4;
 }
 
@@ -94,6 +105,16 @@ void result(const char *name, bool pass, const String &detail) {
   Serial.print(name);
   Serial.print("  ");
   Serial.println(detail);
+}
+
+void checkPressure(const char *name, uint16_t now, uint16_t lo, uint16_t hi, const char *pinName) {
+  bool sawReleased = lo <= FSR_RELEASED_MAX, sawPressed = hi >= FSR_PRESSED_MIN;
+  String d = "now " + String(now) + " (lowest " + String(lo) + ", highest " + String(hi) + "). ";
+  if (lo >= 4000) d += String("Always at the top: the 10k resistor to the - rail is missing, or ") + pinName + " touches 3.3V directly.";
+  else if (!sawPressed) d += String("Press this tab hard with your thumb to pass. If the number never rises, check its wires and ") + pinName + ".";
+  else if (!sawReleased) d += "Let go of this tab to pass.";
+  else d += "Released and pressed both seen.";
+  result(name, sawReleased && sawPressed && lo < 4000, d);
 }
 
 void check() {
@@ -136,25 +157,25 @@ void check() {
     result("GYRO    ", false, "not found at 0x68. Check its VCC, GND, SDA (D4) and SCL (D5) wires.");
   }
 
-  // Color sensor (optional for now)
-  if (answers(COLOR_ADDR)) {
-    uint8_t id = readReg(COLOR_ADDR, 0x80 | 0x12);   // command bit + ID register
-    result("COLOR   ", true, "TCS34725 found, id 0x" + String(id, HEX));
+  // Distance sensor. The TCS34725 must stay unplugged: it uses this same address.
+  if (!distance.ok) distance.begin(D3, TOF_ADDR_TEST);
+  if (distance.ok) {
+    distance.poll(millis());
+    String detail = distance.valid
+      ? "VL53L1X found at 0x29, " + String(distance.mm) + " mm (aim it and the number should change)"
+      : "VL53L1X found at 0x29, no target yet (aim it at something 4 cm to 4 m away)";
+    result("DISTANCE", true, detail);
+  } else if (answers(TOF_ADDR_TEST)) {
+    result("DISTANCE", false, "something is at 0x29 but it is not a VL53L1X. Unplug the TCS34725 color sensor; it uses this address and cannot move.");
   } else {
-    Serial.println("  ----  COLOR     not connected (that's fine until you add the TCS34725)");
+    result("DISTANCE", false, "VL53L1X not found at 0x29. Check VIN -> 3.3V, GND, SDA -> D4, SCL -> D5, XSHUT -> D3. GPIO1 stays empty.");
   }
 
-  // Pressure sensor
-  uint16_t f = readFsr();
-  bool sawReleased = fsrMin <= FSR_RELEASED_MAX, sawPressed = fsrMax >= FSR_PRESSED_MIN;
-  String d = "now " + String(f) + " (lowest " + String(fsrMin) + ", highest " + String(fsrMax) + "). ";
-  if (fsrMin >= 4000) d += "Always at the top: the 10k resistor to the - rail is missing, or D0 touches 3.3V directly.";
-  else if (!sawPressed) d += "Press the sensor hard with your thumb to pass. If the number never rises, check the FSR wires and that its row connects to D0.";
-  else if (!sawReleased) d += "Let go of the sensor to pass.";
-  else d += "Released and pressed both seen.";
-  result("PRESSURE", sawReleased && sawPressed && fsrMin < 4000, d);
+  // Ball and heel. Same tab, same 10k-to-GND circuit, different pin.
+  checkPressure("BALL    ", readPin(FSR_PIN), fsrMin, fsrMax, "D0");
+  checkPressure("HEEL    ", readPin(HEEL_PIN), heelMin, heelMax, "D1");
   Serial.println("================================================");
-  Serial.println("  Type c + Enter to check again. Live: pressure 0-4095 | gravity g | spin deg/s");
+  Serial.println("  Type c + Enter to check again. Live: ball, heel (0-4095) | distance mm | gravity g | spin deg/s");
   Serial.println();
 }
 
@@ -164,20 +185,29 @@ void setup() {
   while (!Serial && millis() - t0 < 3000) delay(10);
   delay(300);
   Serial.println();
-  Serial.println("# XIAO sensor test. FSR on D0, gyro on D4 (SDA) / D5 (SCL).");
+  Serial.println("# XIAO sensor test. Ball FSR D0, heel FSR D1, gyro + VL53L1X on D4/D5, XSHUT D3.");
   analogReadResolution(12);
   pinMode(FSR_PIN, INPUT);
+  pinMode(HEEL_PIN, INPUT);
   Wire.begin(SDA_PIN, SCL_PIN);
   Wire.setClock(100000);
+  distance.begin(D3, TOF_ADDR_TEST);
   delay(100);
+  distance.poll(millis());
+  fsrMin = fsrMax = readPin(FSR_PIN);
+  heelMin = heelMax = readPin(HEEL_PIN);
   check();
   lastCheck = millis();
 }
 
 void loop() {
-  uint16_t f = readFsr();
+  uint16_t f = readPin(FSR_PIN);
+  uint16_t h = readPin(HEEL_PIN);
   if (f < fsrMin) fsrMin = f;
   if (f > fsrMax) fsrMax = f;
+  if (h < heelMin) heelMin = h;
+  if (h > heelMax) heelMax = h;
+  distance.poll(millis());
 
   while (Serial.available()) {
     char c = Serial.read();
@@ -186,9 +216,15 @@ void loop() {
 
   if (millis() - lastLine >= 500) {
     lastLine = millis();
-    Serial.print("pressure ");
+    Serial.print("ball ");
     Serial.print(f);
     Serial.print(f >= FSR_PRESSED_MIN ? " (pressed) " : f <= FSR_RELEASED_MAX ? " (released)" : " (light)   ");
+    Serial.print(" heel ");
+    Serial.print(h);
+    Serial.print(h >= FSR_PRESSED_MIN ? " (pressed)" : h <= FSR_RELEASED_MAX ? " (released)" : " (light)   ");
+    Serial.print(" | distance ");
+    if (distance.ok && distance.valid) { Serial.print(distance.mm); Serial.print(" mm"); }
+    else Serial.print(distance.ok ? "no target" : "not found");
     float ax, ay, az, gx, gy, gz;
     if (gyroReady && readGyro(ax, ay, az, gx, gy, gz)) {
       Serial.print(" | gravity "); Serial.print(sqrtf(ax * ax + ay * ay + az * az), 2);
