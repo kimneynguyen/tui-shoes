@@ -3,7 +3,9 @@
 // The made-up data assumes the board lies flat with z up and x pointing to the toes
 // (FORWARD_AXIS 0, FORWARD_SIGN 1), which is the default in config.h.
 #include <cstdio>
+#include <cstddef>
 #include "motion.h"
+#include "packet.h"
 
 static int failures = 0;
 #define CHECK(cond, msg) do { if (cond) printf("  ok    %s\n", msg); else { printf("  FAIL  %s\n", msg); failures++; } } while (0)
@@ -146,7 +148,7 @@ int main() {
   { Shoe s; s.still(2500); s.gait(1100, 600, 6000, 1.6f);
     CHECK(s.counts[EVENT_STOMP] == 0, "normal walking (1.6 g steps) is not a stomp"); }
   { Shoe s; s.still(2500); s.gait(700, 250, 5000, 5.0f);
-    CHECK(s.counts[EVENT_STOMP] <= 2, "hard running steps don't keep stomping (only before RUN is known)"); }
+    CHECK(s.counts[EVENT_STOMP] >= 4, "hard 5 g steps keep counting as stomps after this foot is running"); }
 
   printf("Karate kick\n");
   { Shoe s; s.still(2000); s.still(200, 0);
@@ -312,6 +314,23 @@ int main() {
     CHECK(m.move == MOVE_ONE, "repeated weighted hops are a one-foot jump");
     CHECK(m.move != MOVE_RUN, "a one-foot hop is not running");
   }
+
+  printf("Sideways push and flip\n");
+  { Shoe s; s.still(500);
+    float side = s.pose.sideG(0, 1.5f, 0);
+    CHECK(side > 1.4f && side < 1.6f, "+Y is about +1.5 g of sideways push");
+    CHECK(s.pose.sideG(0, -2.0f, 0) < -1.9f, "the other way reads negative"); }
+  { Shoe s; s.still(500); s.hold(0, 170, 1500, 0);
+    CHECK(s.pose.flip > 120.0f && s.pose.flip <= 180.0f, "sole up is a flip past 120 degrees"); }
+
+  printf("Packet (first 20 bytes)\n");
+  CHECK(sizeof(FootPacket) == 23, "packet is 23 bytes");
+  CHECK(offsetof(FootPacket, distMm) == 4, "distance stays at byte 4");
+  CHECK(offsetof(FootPacket, liftMs) == 6, "lift time stays at byte 6");
+  CHECK(offsetof(FootPacket, push) == 3, "signed push is byte 3");
+  CHECK(offsetof(FootPacket, pose) == 11, "pose is inside the first 20 bytes");
+  CHECK(offsetof(FootPacket, flip) == 17, "flip is inside the first 20 bytes");
+  CHECK(offsetof(FootPacket, events) == 19, "the event counter is inside the first 20 bytes");
 
   printf("\n%s (%d failed)\n", failures ? "SOME TESTS FAILED" : "ALL PASSED", failures);
   return failures ? 1 : 0;

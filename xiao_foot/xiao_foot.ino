@@ -8,7 +8,8 @@
           Everything on 3.3 V from the XIAO's 3V3 pin. Nothing on the 5V pin.
 
   Reads the gyro and the distance sensor, works out what this foot is doing,
-  and sends it to the laptop over Bluetooth as "MusicShoe-L" or "MusicShoe-R".
+  and sends it to the laptop over Bluetooth as "MusicShoe-L" or "MusicShoe-R"
+  (PLAYER 2 in config.h advertises "MusicShoe-L2" or "MusicShoe-R2").
   There is no pressure sensor. This foot reports:
      move   still / walking / running / jump / one-foot jump
             (from the distance sensor plus the gyro)
@@ -72,7 +73,7 @@ MoveTracker moves;
 FootPacket pkt = {};
 
 char mode = MODE_APP;
-float yawDps = 0, peakG = 0;
+float yawDps = 0, peakG = 0, sideG = 0, sidePeak = 0;
 uint32_t lastSample = 0, lastSend = 0, lastImuRetry = 0, lastTofRetry = 0, lastSlow = 0;
 uint8_t lastState = 0xFF, lastPose = 0xFF, lastMove = 0xFF;
 
@@ -91,7 +92,11 @@ class ServerCB : public BLEServerCallbacks {
   }
 };
 
-String bleName() { return String("MusicShoe-") + FOOT; }
+String bleName() {
+  String name = String("MusicShoe-") + FOOT;
+  if (PLAYER == 2) name += "2";
+  return name;
+}
 
 void startBluetooth() {
   BLEDevice::init(bleName().c_str());
@@ -240,6 +245,8 @@ void readSensors(uint32_t now, float dt) {
     yawDps = gravity.yawRate(imu.gx, imu.gy, imu.gz);
     spin.update(now, yawDps, dt);
     pose.update(now, gravity.x, gravity.y, gravity.z, imu.gx, imu.gy, imu.gz);
+    sideG = pose.sideG(imu.ax - gravity.x, imu.ay - gravity.y, imu.az - gravity.z);
+    if (fabsf(sideG) >= fabsf(sidePeak)) sidePeak = sideG;
     peakG = fmaxf(peakG, imu.accelG());
     air.update(now, imu.accelG());
     events.update(now, motion.state, steps, pose, gravity, imu.ax, imu.ay, imu.az, imu.gyroDps(), yawDps);
@@ -271,16 +278,19 @@ void fillPacket(uint32_t now) {
   else pkt.state = STATE_STILL;
   pkt.spins   = spin.spins;
   pkt.spinPct = spin.progressPct();
+  pkt.push    = (int8_t)constrain(sidePeak * PUSH_PER_G, -127.0f, 127.0f);
   pkt.steps   = moves.steps;
-  pkt.stepMs  = moves.intervalMs;
+  pkt.step10  = moves.intervalMs / 10 > 255 ? 255 : (uint8_t)(moves.intervalMs / 10);
   pkt.pitch   = (int8_t)constrain(pose.pitch, -127.0f, 127.0f);
   pkt.roll    = (int8_t)constrain(pose.roll, -127.0f, 127.0f);
   pkt.peakG   = (uint8_t)constrain(peakG * 16, 0.0f, 255.0f);
   pkt.gyro    = (uint8_t)constrain(imu.gyroDps() / 8, 0.0f, 255.0f);
-  pkt.yawRate = (int16_t)constrain(yawDps, -32000.0f, 32000.0f);
+  pkt.yaw8    = (int8_t)constrain(yawDps / YAW_PER_UNIT, -127.0f, 127.0f);
+  pkt.flip    = (uint8_t)constrain(pose.flip, 0.0f, 180.0f);
   pkt.event   = events.last;
   pkt.events  = events.count;
   pkt.pose    = pose.pose;
+  sidePeak = 0;
   pkt.air10   = (uint8_t)min(air.lastAirMs / 10, 255);
   pkt.move    = moves.move;
   // A missed sample used to publish 0 while tofUp stayed set, because the
@@ -310,7 +320,7 @@ void makeDemoPacket(uint32_t now) {
   pkt.state = phase < 4 ? phase : STATE_STILL;
   uint16_t stepEvery = phase == 1 ? 1100 : 700;
   if ((phase == 1 || phase == 2) && now - lastStep > stepEvery) {
-    lastStep = now; pkt.steps++; pkt.stepMs = stepEvery; pkt.air10 = 40;
+    lastStep = now; pkt.steps++; pkt.step10 = stepEvery / 10; pkt.air10 = 40;
   }
   if (phase == 3 && newPhase) pkt.spins++;
   pkt.spinPct = phase == 3 ? 100 : 0;
@@ -324,7 +334,9 @@ void makeDemoPacket(uint32_t now) {
   pkt.distMm = down ? 45 : 260;
   pkt.liftMs = down ? 0 : 220;
   pkt.peakG = 16;
-  pkt.yawRate = phase == 3 ? 500 : 0;
+  pkt.yaw8 = phase == 3 ? (int8_t)(500 / YAW_PER_UNIT) : 0;
+  pkt.flip = pkt.pose == POSE_SKY ? 140 : (uint8_t)(pkt.pitch < 0 ? 0 : pkt.pitch);
+  pkt.push = 0;
   pkt.gyro = phase == 3 ? 60 : 0;
   pkt.flags = FLAG_IMU_OK | FLAG_XIAO_OK | FLAG_TOF_OK | (down ? FLAG_FOOT_DOWN : FLAG_TOF_UP);
 }
@@ -332,12 +344,18 @@ void makeDemoPacket(uint32_t now) {
 
 // ---------------------------------------------------------------------
 // Output for each debug mode. "name:value" pairs work in the Serial Plotter.
+const char *shoeTag() {
+  if (PLAYER == 2) return FOOT == 'L' ? "L2" : "R2";
+  return FOOT == 'L' ? "L" : "R";
+}
+
 void printAppLine() {
-  // FOOT,state,spins,spinPct,steps,stepMs,pitch,roll,peakG,yawRate,gyro,flags,event,events,pose,air10,move,distMm,liftMs
-  Serial.printf("%c,%u,%u,%u,%u,%u,%d,%d,%u,%d,%u,%u,%u,%u,%u,%u,%u,%u,%u\n", FOOT,
-                pkt.state, pkt.spins, pkt.spinPct, pkt.steps, pkt.stepMs,
-                pkt.pitch, pkt.roll, pkt.peakG, pkt.yawRate, pkt.gyro, pkt.flags,
-                pkt.event, pkt.events, pkt.pose, pkt.air10, pkt.move, pkt.distMm, pkt.liftMs);
+  // tag,state,spins,push,steps,stepMs,pitch,roll,peakG,yawDps,gyro,flags,event,events,pose,air10,move,distMm,liftMs,flip
+  // tag is L, R, L2, or R2. push is the signed byte (PUSH_PER_G counts per g). yawDps is degrees per second.
+  Serial.printf("%s,%u,%u,%d,%u,%u,%d,%d,%u,%d,%u,%u,%u,%u,%u,%u,%u,%u,%u,%u\n", shoeTag(),
+                pkt.state, pkt.spins, pkt.push, pkt.steps, (unsigned)pkt.step10 * 10,
+                pkt.pitch, pkt.roll, pkt.peakG, (int)pkt.yaw8 * YAW_PER_UNIT, pkt.gyro, pkt.flags,
+                pkt.event, pkt.events, pkt.pose, pkt.air10, pkt.move, pkt.distMm, pkt.liftMs, pkt.flip);
 }
 
 void printDebug(uint32_t now) {
@@ -394,6 +412,7 @@ void printDebug(uint32_t now) {
       Serial.print(F("pitch:"));    Serial.print(pose.pitch, 0);
       Serial.print(F(",roll:"));    Serial.print(pose.roll, 0);
       Serial.print(F(",flip:"));    Serial.print(pose.flip, 0);
+      Serial.print(F(",side:"));    Serial.print(sideG, 2);
       Serial.print(F(",pitchRate:"));Serial.print(pose.pitchRate, 0);
       Serial.print(F(",g10:"));     Serial.print(imu.accelG() * 10, 0);
       Serial.print(F(",gyro:"));    Serial.print(imu.gyroDps(), 0);

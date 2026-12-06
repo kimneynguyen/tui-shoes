@@ -319,6 +319,12 @@ public:
   float flip = 0;             // deg between "up" now and "up" when flat
   float pitchRate = 0;        // deg/s, + toes going up
   uint8_t pose = POSE_FLAT;
+
+  // Signed sideways acceleration in g, gravity removed. ax/ay/az are the
+  // linear acceleration (measured minus the slow gravity). Positive follows PUSH_SIGN.
+  float sideG(float ax, float ay, float az) const {
+    return PUSH_SIGN * (ax * lat[0] + ay * lat[1] + az * lat[2]);
+  }
   bool axisOk = true;         // false if FORWARD_AXIS points up/down (then another axis is used)
 
   PoseTracker() { setFlat(0, 0, 1); }
@@ -415,7 +421,7 @@ public:
     if (stompUntil) {
       stompPeak = fmaxf(stompPeak, g);
       if ((int32_t)(now - stompUntil) >= 0) {
-        if (stompPeak > STOMP_G && !running) fire(EVENT_STOMP, stompPeak);
+        if (stompPeak > STOMP_G) fire(EVENT_STOMP, stompPeak);
         stompUntil = 0;
       }
     }

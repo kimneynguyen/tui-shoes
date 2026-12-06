@@ -4,6 +4,7 @@
 // =====================================================================
 
 #define FOOT 'L'               // <<< 'L' for the left shoe, 'R' for the right shoe
+#define PLAYER 1               // <<< 1 advertises MusicShoe-L / MusicShoe-R. 2 advertises MusicShoe-L2 / MusicShoe-R2
 
 // ---------- Turn parts on/off (for debugging one part at a time) ----------
 // Set a part to 0 to run the shoe without it. Everything else keeps working.
@@ -126,7 +127,15 @@
 // ---------- Stomp ----------
 #define STOMP_G           3.5f   // a hit harder than this (g) just after the foot presses down = stomp
 #define STOMP_WINDOW_MS   80     // how long after the press to look for the hit
-// Never while this foot is running.
+// A stomp still counts while this foot is running, so fast alternating stomps are not dropped.
+
+// ---------- Sideways push and yaw, packed into the 20-byte notify ----------
+// push is a signed byte: this many counts per g along the board's side axis.
+// Positive is PUSH_SIGN times that axis (key 7 prints it as side:). Yaw is a
+// signed byte of YAW_PER_UNIT deg/s, enough to tell a slow spin from a fast one.
+#define PUSH_PER_G        20     // 20 counts = 1 g. A full-scale byte is about ±6 g
+#define PUSH_SIGN         1      // -1 if this shoe's side axis points the other way
+#define YAW_PER_UNIT      8      // yaw byte times this = deg/s. ±127 covers a fast spin
 
 // ---------- Toe tap ----------
 #define TAP_RATE_DPS      120    // toes come down faster than this (deg/s)...

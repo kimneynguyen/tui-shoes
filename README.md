@@ -109,7 +109,7 @@ Each shoe has **one board now: the XIAO ESP32-C6**. It reads the sensors and sen
 
 Before you upload, set `FOOT` to `'L'` or `'R'` in `xiao_foot/config.h`. The Bluetooth name is `MusicShoe-L` or `MusicShoe-R`. Also set `FORWARD_AXIS` / `FORWARD_SIGN` to match how the gyro board sits (see [Setting up the gyro direction](#setting-up-the-gyro-direction)).
 
-**Update both shoes and the test page together.** The packet is 23 bytes. Distance is at byte 4 and lift time at byte 6, so both are inside the first 20 bytes Bluetooth delivers before the laptop agrees a larger size. A missed laser sample keeps the last real distance instead of sending 0 while tofUp is still set. The ball and heel pressure readings are gone. `web/footsteps/` on the laser page branch reads this packet. An older page will not line up with it.
+**Update both shoes and the test page together.** The packet is 23 bytes. Distance is at byte 4 and lift time at byte 6. Pose, signed sideways push, and flip (0–180) are also inside the first 20 bytes, which is all a default Bluetooth notify delivers. `PLAYER` in `config.h` is 1 for MusicShoe-L / MusicShoe-R and 2 for MusicShoe-L2 / MusicShoe-R2. A missed laser sample keeps the last real distance instead of sending 0 while tofUp is still set. The ball and heel pressure readings are gone. The sampler on the laser page branch reads this packet. An older page will not line up with it.
 
 ## Parts (for both shoes)
 
