@@ -3,39 +3,39 @@
   ----------------------------------------------------------------
   Board: Seeed XIAO ESP32-C6 (IDE board "XIAO_ESP32C6"), esp32 board package 3.x.
          Tools > USB CDC On Boot: Enabled.
-  Wiring: ball FSR on D0 and heel FSR on D1 (each 10k to GND; the two tabs are identical),
-          gyro (MPU-6050, 0x68) and VL53L1X (0x29) share D4 SDA / D5 SCL, VL53L1X XSHUT on D3,
+  Wiring: gyro (MPU-6050, 0x68) and VL53L1X (0x29) share D4 SDA / D5 SCL, VL53L1X XSHUT on D3,
           its GPIO1 unconnected. Leave the TCS34725 unplugged (it is also address 0x29).
           Everything on 3.3 V from the XIAO's 3V3 pin. Nothing on the 5V pin.
 
-  Reads the sensors, works out what this foot is doing, and sends it to the
-  laptop over Bluetooth as "MusicShoe-L" or "MusicShoe-R". This foot reports:
-     gait   STILL / WALK / RUN / SPIN (steps and 360 turns)
+  Reads the gyro and the distance sensor, works out what this foot is doing,
+  and sends it to the laptop over Bluetooth as "MusicShoe-L" or "MusicShoe-R".
+  There is no pressure sensor. This foot reports:
+     move   still / walking / running / jump / one-foot jump
+            (from the distance sensor plus the gyro)
+     gait   STILL / WALK / RUN / SPIN
      pose   FLAT / TIPTOE / HEEL / SIDE / SKY (how the shoe is tilted)
      events STOMP, TOE TAP, KICK, SHUFFLE
-     plus when it presses down and how long it was in the air before,
-  so the app can combine both feet into jump, hop, skip, lunge, dancer's pose
-  and feet to the sky (sampler/movements.js).
+  A jump is this foot off the floor while the gyro is weightless (both feet up).
+  A one-foot jump is this foot off the floor while the gyro stays weighted.
 
   Files (each one is a tab in the Arduino app):
      config.h      settings: FOOT, parts on/off, thresholds   <<< start here
-     fsr_sensor.h  the pressure sensors (ball and heel)
      imu.h         the MPU-6050 gyro
      tof.h         the VL53L1X distance sensor
      motion.h      steps, spins, walk / run / still, pose, one-foot events, laser air time
-     packet.h      the 26 bytes sent to the laptop (first 20 unchanged)
+     packet.h      the 23 bytes sent to the laptop (gyro, laser, current move)
 
   DEBUGGING: open the Serial Monitor (115200), type a key and press Enter:
      0  app mode: the line the music app reads over USB (default)
-     1  pressure sensor only        5  walk / run / still decision
+     1  distance sensor only        5  walk / run / still decision
      2  gyro board only             6  Bluetooth status
-     3  step detector only          7  movements: pose, pitch, roll, events
+     3  step detector only          7  movements: the current move, every line
      4  spin detector only
      c  re-measure the gyro offset and "flat" (keep the shoe flat and still)
      q  quiet         h  this help
   Every event prints a line like "# L STOMP (4.2)" in modes 0, 5 and 7.
   Modes 1-5 and 7 also work in Tools > Serial Plotter.
-  To run without a part, set USE_FSR / USE_HEEL / USE_IMU / USE_TOF to 0 in config.h.
+  To run without a part, set USE_IMU / USE_TOF to 0 in config.h.
   To test Bluetooth and the app with no sensors, set DEMO_MODE to 1.
 */
 
@@ -46,7 +46,6 @@
 #include "config.h"
 #include "packet.h"
 #include "motion.h"
-#include "fsr_sensor.h"
 #include "imu.h"
 #include "tof.h"
 
@@ -55,12 +54,10 @@
 #define DATA_UUID    "7b1e0002-5d2c-4c3b-9a41-50a1c5717e00"
 #define FOOT_UUID    "7b1e0003-5d2c-4c3b-9a41-50a1c5717e00"
 
-enum Mode : char { MODE_APP = '0', MODE_FSR = '1', MODE_IMU = '2', MODE_STEPS = '3',
+enum Mode : char { MODE_APP = '0', MODE_DIST = '1', MODE_IMU = '2', MODE_STEPS = '3',
                    MODE_SPIN = '4', MODE_STATE = '5', MODE_BLE = '6', MODE_MOVES = '7',
                    MODE_QUIET = 'q' };
 
-FsrSensor fsr;
-FsrSensor heel(HEEL_PIN);
 Mpu6050 imu;
 Vl53l1x tof;
 StepDetector steps;
@@ -71,14 +68,13 @@ PoseTracker pose;
 EventDetector events;
 AirDetector air;
 RangeAir rangeAir;
+MoveTracker moves;
 FootPacket pkt = {};
 
 char mode = MODE_APP;
 float yawDps = 0, peakG = 0;
 uint32_t lastSample = 0, lastSend = 0, lastImuRetry = 0, lastTofRetry = 0, lastSlow = 0;
-uint8_t lastState = 0xFF, lastPose = 0xFF;
-
-const bool stepsFromFsr = USE_FSR && STEPS_FROM_FSR;
+uint8_t lastState = 0xFF, lastPose = 0xFF, lastMove = 0xFF;
 
 // ---------------------------------------------------------------------
 // Bluetooth
@@ -99,8 +95,7 @@ String bleName() { return String("MusicShoe-") + FOOT; }
 
 void startBluetooth() {
   BLEDevice::init(bleName().c_str());
-  // The original 20 bytes fit the default MTU. The heel and the distance/air
-  // time are 6 more bytes, so ask for room for them. Chrome agrees a larger MTU.
+  // 23 bytes fit easily once Chrome agrees a larger MTU than the default 20.
   BLEDevice::setMTU(64);
   BLEServer *server = BLEDevice::createServer();
   server->setCallbacks(new ServerCB());
@@ -181,17 +176,15 @@ void sendBluetooth() {
 // ---------------------------------------------------------------------
 void printHelp() {
   Serial.println(F("# ---- Sound Effect Shoes: debug keys (type, then Enter) ----"));
-  Serial.println(F("# 0 app line | 1 pressure | 2 gyro | 3 steps | 4 spin | 5 state | 6 Bluetooth | 7 movements"));
+  Serial.println(F("# 0 app line | 1 distance | 2 gyro | 3 steps | 4 spin | 5 state | 6 Bluetooth | 7 movements"));
   Serial.println(F("# c re-measure gyro offset and flat (shoe flat and still) | q quiet | h help"));
 #if DEMO_MODE
   Serial.println(F("# DEMO MODE: sensors not read, made-up movement (DEMO_MODE in config.h)"));
 #endif
   if (!pose.axisOk) Serial.println(F("# WARNING: FORWARD_AXIS points up/down when flat, using the next axis. Fix FORWARD_AXIS in config.h"));
-  Serial.print(F("# parts: ball FSR ")); Serial.print(USE_FSR ? F("on (D0)") : F("OFF"));
-  Serial.print(F(", heel FSR ")); Serial.print(USE_HEEL ? F("on (D1)") : F("OFF"));
-  Serial.print(F(", gyro ")); Serial.print(USE_IMU ? (imu.ok ? F("on") : F("NOT FOUND (check D4 SDA / D5 SCL / VCC / GND)")) : F("OFF"));
+  Serial.print(F("# parts: gyro ")); Serial.print(USE_IMU ? (imu.ok ? F("on") : F("NOT FOUND (check D4 SDA / D5 SCL / VCC / GND)")) : F("OFF"));
   Serial.print(F(", distance ")); Serial.print(USE_TOF ? (tof.ok ? F("on (VL53L1X 0x29, XSHUT D3)") : F("NOT FOUND (check VIN 3.3V / GND / D4 SDA / D5 SCL / XSHUT D3; leave the TCS34725 unplugged)")) : F("OFF"));
-  Serial.print(F(", steps from ")); Serial.println(stepsFromFsr ? F("ball pressure sensor") : F("gyro board"));
+  Serial.println(F(", steps from the distance sensor"));
   Serial.print(F("# Bluetooth name ")); Serial.print(bleName());
   Serial.print(F(", address ")); Serial.print(BLEDevice::getAddress().toString().c_str());
   Serial.print(F(", power ")); Serial.print(txPowerDbm()); Serial.print(F(" dBm"));
@@ -236,14 +229,6 @@ void handleSerial() {
 void readSensors(uint32_t now, float dt) {
   steps.beginSample();
 
-#if USE_FSR
-  fsr.read();
-  if (stepsFromFsr) steps.updateFsr(now, fsr.value);
-#endif
-#if USE_HEEL
-  heel.read();
-#endif
-
 #if USE_IMU
   if (imu.ok && imu.read()) {
     gravity.update(imu.ax, imu.ay, imu.az);
@@ -252,7 +237,6 @@ void readSensors(uint32_t now, float dt) {
     pose.update(now, gravity.x, gravity.y, gravity.z, imu.gx, imu.gy, imu.gz);
     peakG = fmaxf(peakG, imu.accelG());
     air.update(now, imu.accelG());
-    if (!stepsFromFsr) steps.updateAccel(now, imu.accelG());
     events.update(now, motion.state, steps, pose, gravity, imu.ax, imu.ay, imu.az, imu.gyroDps(), yawDps);
   } else if (now - lastImuRetry > 2000) {
     lastImuRetry = now;          // unplugged? keep trying
@@ -272,15 +256,18 @@ void readSensors(uint32_t now, float dt) {
 #endif
 
   motion.update(now, steps, spin);
+  moves.update(now, rangeAir.clear, rangeAir.landed, rangeAir.lastAirMs, air.airborne);
 }
 
-void fillPacket() {
-  pkt.state   = motion.state;
+void fillPacket(uint32_t now) {
+  if (motion.state == STATE_SPIN) pkt.state = STATE_SPIN;
+  else if (moves.move == MOVE_RUN) pkt.state = STATE_RUN;
+  else if (moves.move == MOVE_WALK) pkt.state = STATE_WALK;
+  else pkt.state = STATE_STILL;
   pkt.spins   = spin.spins;
   pkt.spinPct = spin.progressPct();
-  pkt.fsr     = fsr.value;
-  pkt.steps   = steps.count;
-  pkt.stepMs  = steps.intervalMs;
+  pkt.steps   = moves.steps;
+  pkt.stepMs  = moves.intervalMs;
   pkt.pitch   = (int8_t)constrain(pose.pitch, -127.0f, 127.0f);
   pkt.roll    = (int8_t)constrain(pose.roll, -127.0f, 127.0f);
   pkt.peakG   = (uint8_t)constrain(peakG * 16, 0.0f, 255.0f);
@@ -290,11 +277,12 @@ void fillPacket() {
   pkt.events  = events.count;
   pkt.pose    = pose.pose;
   pkt.air10   = (uint8_t)min(air.lastAirMs / 10, 255);
-  pkt.heel    = heel.value;
+  pkt.move    = moves.move;
   pkt.distMm  = (tof.ok && tof.valid) ? tof.mm : 0;
   pkt.liftMs  = (uint16_t)min(rangeAir.clear ? rangeAir.airFor(now) : (uint32_t)rangeAir.lastAirMs, (uint32_t)60000);
-  pkt.flags   = (imu.ok ? FLAG_IMU_OK : 0) | (steps.down ? FLAG_FOOT_DOWN : 0) | FLAG_XIAO_OK |
-                (steps.touching ? FLAG_TOUCHING : 0) | (air.airborne ? FLAG_AIRBORNE : 0) |
+  bool onFloor = tof.ok && tof.valid && !rangeAir.clear;
+  pkt.flags   = (imu.ok ? FLAG_IMU_OK : 0) | (onFloor ? FLAG_FOOT_DOWN : 0) | FLAG_XIAO_OK |
+                (air.airborne ? FLAG_AIRBORNE : 0) |
                 (tof.ok ? FLAG_TOF_OK : 0) | (rangeAir.clear ? FLAG_TOF_UP : 0);
   peakG = 0;
 }
@@ -320,39 +308,33 @@ void makeDemoPacket(uint32_t now) {
   pkt.roll = pkt.pose == POSE_SIDE ? 30 : 0;
   if (phase >= 8 && newPhase) { pkt.event = EVENT_STOMP + (phase - 8); pkt.events++; }
   bool down = (phase == 1 || phase == 2) ? (now - lastStep < 300) : pkt.pose != POSE_SKY;
-  pkt.fsr = down ? 2500 : 100;
-  pkt.heel = down ? 1800 : 90;
+  pkt.move = phase == 1 ? MOVE_WALK : phase == 2 ? MOVE_RUN : MOVE_STILL;
   pkt.distMm = down ? 45 : 260;
   pkt.liftMs = down ? 0 : 220;
   pkt.peakG = 16;
   pkt.yawRate = phase == 3 ? 500 : 0;
   pkt.gyro = phase == 3 ? 60 : 0;
-  pkt.flags = FLAG_IMU_OK | FLAG_XIAO_OK | FLAG_TOF_OK | (down ? FLAG_FOOT_DOWN | FLAG_TOUCHING : FLAG_TOF_UP);
+  pkt.flags = FLAG_IMU_OK | FLAG_XIAO_OK | FLAG_TOF_OK | (down ? FLAG_FOOT_DOWN : FLAG_TOF_UP);
 }
 #endif
 
 // ---------------------------------------------------------------------
 // Output for each debug mode. "name:value" pairs work in the Serial Plotter.
 void printAppLine() {
-  // FOOT,state,spins,spinPct,fsr,steps,stepMs,pitch,roll,peakG,yawRate,gyro,flags,event,events,pose,air10,heel,distMm,liftMs
-  // The first 17 fields are the original line. heel, distMm and liftMs are added at the end.
-  Serial.printf("%c,%u,%u,%u,%u,%u,%u,%d,%d,%u,%d,%u,%u,%u,%u,%u,%u,%u,%u,%u\n", FOOT,
-                pkt.state, pkt.spins, pkt.spinPct, pkt.fsr, pkt.steps, pkt.stepMs,
+  // FOOT,state,spins,spinPct,steps,stepMs,pitch,roll,peakG,yawRate,gyro,flags,event,events,pose,air10,move,distMm,liftMs
+  Serial.printf("%c,%u,%u,%u,%u,%u,%d,%d,%u,%d,%u,%u,%u,%u,%u,%u,%u,%u,%u\n", FOOT,
+                pkt.state, pkt.spins, pkt.spinPct, pkt.steps, pkt.stepMs,
                 pkt.pitch, pkt.roll, pkt.peakG, pkt.yawRate, pkt.gyro, pkt.flags,
-                pkt.event, pkt.events, pkt.pose, pkt.air10, pkt.heel, pkt.distMm, pkt.liftMs);
+                pkt.event, pkt.events, pkt.pose, pkt.air10, pkt.move, pkt.distMm, pkt.liftMs);
 }
 
 void printDebug(uint32_t now) {
   switch (mode) {
     case MODE_APP: printAppLine(); break;
-    case MODE_FSR:
-      Serial.print(F("fsr:"));        Serial.print(fsr.value);
-      Serial.print(F(",heel:"));      Serial.print(heel.value);
-      Serial.print(F(",pressAt:"));   Serial.print((int)steps.pressAt);
-      Serial.print(F(",releaseAt:")); Serial.print((int)steps.releaseAt);
-      Serial.print(F(",rest:"));      Serial.print((int)steps.rest);
-      Serial.print(F(",steps:"));     Serial.print(steps.count);
-      Serial.print(F(",down:"));      Serial.println(steps.down ? 1000 : 0);
+    case MODE_DIST:
+      Serial.print(F("dist:"));     Serial.print(tof.ok && tof.valid ? tof.mm : 0);
+      Serial.print(F(",liftMs:"));  Serial.print(rangeAir.clear ? rangeAir.airFor(now) : rangeAir.lastAirMs);
+      Serial.print(F(",tofUp:"));   Serial.println(rangeAir.clear ? 1 : 0);
       break;
     case MODE_IMU:
       Serial.print(F("ax:"));    Serial.print(imu.ax, 2);
@@ -366,13 +348,11 @@ void printDebug(uint32_t now) {
       Serial.print(F(",found:"));Serial.println(imu.ok ? 1 : 0);
       break;
     case MODE_STEPS:
-      Serial.print(stepsFromFsr ? F("fsr:") : F("g100:"));
-      Serial.print(stepsFromFsr ? (float)fsr.value : imu.accelG() * 100, 0);
-      Serial.print(F(",down:"));    Serial.print(steps.down ? 1 : 0);
-      Serial.print(F(",steps:"));   Serial.print(steps.count);
-      Serial.print(F(",stepMs:"));  Serial.print(steps.intervalMs);
-      Serial.print(F(",avgMs:"));   Serial.print(steps.avgMs);
-      Serial.print(F(",perMin:"));  Serial.println(steps.stepsPerMin());
+      Serial.print(F("dist:"));     Serial.print(tof.ok && tof.valid ? tof.mm : 0);
+      Serial.print(F(",tofUp:"));   Serial.print(rangeAir.clear ? 1 : 0);
+      Serial.print(F(",steps:"));   Serial.print(moves.steps);
+      Serial.print(F(",stepMs:"));  Serial.print(moves.intervalMs);
+      Serial.print(F(",avgMs:"));   Serial.println(moves.avgMs);
       break;
     case MODE_SPIN:
       Serial.print(F("yaw:"));      Serial.print(yawDps, 0);
@@ -382,7 +362,7 @@ void printDebug(uint32_t now) {
       break;
     case MODE_STATE:
       Serial.print(F("state:"));    Serial.print(motion.state);
-      Serial.print(F(",avgStepMs:"));Serial.print(steps.avgMs);
+      Serial.print(F(",avgStepMs:"));Serial.print(moves.avgMs);
       Serial.print(F(",runBelow:"));Serial.print(RUN_STEP_MS);
       Serial.print(F(",stillInMs:"));Serial.print(motion.stillIn(now, steps));
       Serial.print(F(",spinPct:")); Serial.print(spin.progressPct());
@@ -406,23 +386,20 @@ void printDebug(uint32_t now) {
       Serial.print(F(",g10:"));     Serial.print(imu.accelG() * 10, 0);
       Serial.print(F(",gyro:"));    Serial.print(imu.gyroDps(), 0);
       Serial.print(F(",push100:")); Serial.print(events.push * 100, 0);
-      Serial.print(F(",down:"));    Serial.print(steps.down ? 1 : 0);
-      Serial.print(F(",touch:"));   Serial.print(steps.touching ? 1 : 0);
       Serial.print(F(",airMs:"));   Serial.print(air.lastAirMs);
       Serial.print(F(",inAir:"));   Serial.print(air.airborne ? 1 : 0);
       Serial.print(F(",dist:"));    Serial.print(tof.ok && tof.valid ? tof.mm : 0);
       Serial.print(F(",liftMs:"));  Serial.print(rangeAir.clear ? rangeAir.airFor(now) : rangeAir.lastAirMs);
       Serial.print(F(",tofUp:"));   Serial.print(rangeAir.clear ? 1 : 0);
-      Serial.print(F(",taps:"));    Serial.print(events.taps);
-      Serial.print(F(",pushes:"));  Serial.print(events.pushes);
+      Serial.print(F(",move:"));    Serial.print(moves.move);
       Serial.print(F("  "));        Serial.print(poseName(pose.pose));
-      Serial.print(' ');            Serial.println(stateName(motion.state));
+      Serial.print(' ');            Serial.println(moveName(moves.move));
       break;
   }
 }
 
 void printEvents() {
-  if (steps.stepped && (mode == MODE_FSR || mode == MODE_STEPS)) {
+  if (steps.stepped && mode == MODE_STEPS) {
     Serial.print(F("# step ")); Serial.print(steps.count);
     Serial.print(F(" (")); Serial.print(steps.intervalMs); Serial.println(F(" ms)"));
   }
@@ -454,6 +431,13 @@ void printEvents() {
     Serial.print(F("# ")); Serial.print(FOOT);
     Serial.print(F(" laser: back on the floor after ")); Serial.print(rangeAir.lastAirMs); Serial.println(F(" ms"));
   }
+  if (moves.move != lastMove) {
+    if (mode == MODE_MOVES && lastMove != 0xFF) {
+      Serial.print(F("# ")); Serial.print(FOOT);
+      Serial.print(' '); Serial.println(moveName(moves.move));
+    }
+    lastMove = moves.move;
+  }
   if (motion.state != lastState) {
     if (showEvents) {
       Serial.print(F("# ")); Serial.print(FOOT);
@@ -467,14 +451,6 @@ void printEvents() {
 void setup() {
   Serial.begin(115200);
   Serial.setTxTimeoutMs(0);   // never wait on USB: with no Serial Monitor open, printing would stall
-#if USE_FSR && !DEMO_MODE
-  fsr.begin();
-  pinMode(FSR_PIN, INPUT);
-#endif
-#if USE_HEEL && !DEMO_MODE
-  heel.begin();
-  pinMode(HEEL_PIN, INPUT);
-#endif
 #if USE_TOF && !DEMO_MODE
   pinMode(TOF_XSHUT, OUTPUT);          // hold the VL53L1X in reset until the bus is up
   digitalWrite(TOF_XSHUT, LOW);
@@ -516,7 +492,7 @@ void loop() {
   if (now - lastSend >= 1000 / SEND_HZ) {
     lastSend = now;
 #if !DEMO_MODE
-    fillPacket();
+    fillPacket(now);
 #endif
     sendBluetooth();
     if (Serial.availableForWrite() >= 64) printDebug(now);   // skip if nobody is reading USB

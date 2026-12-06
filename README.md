@@ -1,6 +1,6 @@
 # Sound Effect Shoes
 
-Two shoes that play a different sound for each of **15 movements**. Each shoe has a XIAO ESP32-C6, an MPU-6050 gyro board, two pressure sensors (one under the ball of the foot, one under the heel) and a VL53L1X distance sensor, and streams to the laptop app over Bluetooth.
+Two shoes that play a different sound for each of **15 movements**. Each shoe on this branch is a XIAO ESP32-C6, an MPU-6050 gyro board, and a VL53L1X distance sensor. The ball and heel pressure sensors are not on the shoe and are not in the packet. It streams to the laptop over Bluetooth.
 
 > **Not tested on real shoes yet.** The movement detection compiles for the XIAO ESP32-C6 (esp32 core 3.3.12) and passes the laptop tests (`tests/logic_test`, `tests/movement_test`), but every threshold is a first guess. Expect to tune them (see [Tuning the movements](#tuning-the-movements)).
 
@@ -104,12 +104,12 @@ Each shoe has **one board now: the XIAO ESP32-C6**. It reads the sensors and sen
 | `fsr_sensor.h` | Ball and heel pressure sensors |
 | `imu.h` | MPU-6050 gyro board |
 | `tof.h` | VL53L1X distance sensor |
-| `motion.h` | Steps, spins, still / walk / run / spin, foot pose, stomp / toe tap / kick / shuffle, and air time from the distance sensor |
-| `packet.h` | The 26 bytes each shoe sends (the first 20 are the original packet) |
+| `motion.h` | Steps, spins, still / walk / run / spin, foot pose, stomp / toe tap / kick / shuffle, air time from the distance sensor, and walking / running / jump / one-foot jump from distance plus gyro |
+| `packet.h` | The 23 bytes each shoe sends: gyro, distance, and the current move. No pressure readings |
 
 Before you upload, set `FOOT` to `'L'` or `'R'` in `xiao_foot/config.h`. The Bluetooth name is `MusicShoe-L` or `MusicShoe-R`. Also set `FORWARD_AXIS` / `FORWARD_SIGN` to match how the gyro board sits (see [Setting up the gyro direction](#setting-up-the-gyro-direction)).
 
-**Update both shoes and the app together.** The packet is 26 bytes. The first 20 are unchanged, so an older app still reads gait, the ball pressure and the gyro. The 6 new bytes are the heel reading and the distance sensor's distance and air time. An older shoe (20 bytes) still connects; those three just read as zero.
+**Update both shoes and the test page together.** The packet is 23 bytes. It has the gyro, the VL53L1X distance and lift time, and `move` (still, walking, running, jump, one-foot jump). The ball and heel pressure readings are gone. `web/footsteps/` on the laser page branch reads this packet. An older 26-byte page will not line up with it.
 
 ## Parts (for both shoes)
 

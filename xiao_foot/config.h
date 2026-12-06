@@ -7,8 +7,8 @@
 
 // ---------- Turn parts on/off (for debugging one part at a time) ----------
 // Set a part to 0 to run the shoe without it. Everything else keeps working.
-#define USE_FSR   1            // ball-of-foot pressure sensor (D0)
-#define USE_HEEL  1            // heel pressure sensor (D1). Same kind of tab as the ball.
+#define USE_FSR   0            // no pressure sensor on this shoe
+#define USE_HEEL  0            // no heel pressure sensor on this shoe
 #define USE_IMU   1            // MPU-6050 gyro on the breadboard (D4 SDA / D5 SCL)
 #define USE_TOF   1            // VL53L1X distance sensor (D4 SDA / D5 SCL, XSHUT on D3, address 0x29)
 
@@ -68,6 +68,15 @@
 #define TOF_FLOOR_BAND_MM 40     // readings within this of the floor can update the floor
 #define TOF_MIN_MM        30     // closer than this is not a real floor (the sensor's own minimum is ~40 mm)
 #define TOF_CLEAR_MIN_MS  40     // off the floor for less than this is a bump, not air time
+
+// ---------- Moves from the laser and the gyro (no pressure sensor) ----------
+// A jump is both feet off the ground: the gyro is weightless while the laser
+// foot is up, for longer than a running flight. A one-foot jump is this foot
+// leaving the floor while the gyro stays weighted (the other foot stayed down).
+#define JUMP_FREEFALL_MS  160    // weightless at least this long, with the laser foot up
+#define JUMP_SHOW_MS      700    // keep saying "jump" after the landing
+#define ONE_FOOT_MIN_MS   80     // laser foot up at least this long, and not weightless
+#define ONE_FOOT_SHOW_MS  500    // keep saying "one-foot jump" after that foot lands
 
 #define STEP_MIN_MS       250  // two steps closer than this count as one
 #define STEP_MAX_GAP_MS   2000 // a pause longer than this starts fresh

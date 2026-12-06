@@ -258,6 +258,61 @@ int main() {
     feed(0, 200);
     CHECK(!a.clear && a.lastAirMs == before, "a missing reading does not invent a landing or a lift"); }
 
+  printf("Moves from distance and gyro\n");
+  {
+    MoveTracker m; uint32_t t = 0;
+    auto feed = [&](bool up, bool land, uint16_t air, bool free, int ms) {
+      for (int i = 0; i < ms; i += 10) { t += 10; m.update(t, up, land && i == 0, air, free); }
+    };
+    feed(false, false, 0, false, 500);
+    CHECK(m.move == MOVE_STILL, "shoe on the floor is still");
+    // four walking steps, 1100 ms apart, foot up 300 ms, gyro stays weighted
+    for (int n = 0; n < 4; n++) {
+      feed(true, false, 0, false, 300);
+      CHECK(n < 2 ? m.move == MOVE_ONE : m.move == MOVE_WALK, n < 2 ? "a weighted lift before the pace is known is a one-foot jump" : "a walking swing stays walking");
+      feed(false, true, 300, false, 800);
+    }
+    CHECK(m.move == MOVE_WALK, "four weighted steps at a walking pace is walking");
+    CHECK(m.steps == 4, "those landings count as steps");
+  }
+  {
+    MoveTracker m; uint32_t t = 0;
+    auto feed = [&](bool up, bool land, uint16_t air, bool free, int ms) {
+      for (int i = 0; i < ms; i += 10) { t += 10; m.update(t, up, land && i == 0, air, free); }
+    };
+    for (int n = 0; n < 4; n++) {
+      feed(true, false, 0, false, 40);     // takeoff, not weightless yet
+      feed(true, false, 0, true, 80);      // short flight, like running
+      feed(false, true, 120, false, 530);  // same-foot gap about 650 ms
+    }
+    CHECK(m.move == MOVE_RUN, "fast steps with a short flight are running");
+    CHECK(m.move != MOVE_JUMP, "a running flight is not a jump");
+  }
+  {
+    MoveTracker m; uint32_t t = 0;
+    auto feed = [&](bool up, bool land, uint16_t air, bool free, int ms) {
+      for (int i = 0; i < ms; i += 10) { t += 10; m.update(t, up, land && i == 0, air, free); }
+    };
+    feed(false, false, 0, false, 200);
+    feed(true, false, 0, true, 250);      // weightless the whole way up
+    CHECK(m.move == MOVE_JUMP, "weightless while the foot is up is a jump");
+    feed(false, true, 250, false, 100);
+    CHECK(m.move == MOVE_JUMP, "the jump label stays on after landing");
+    CHECK(m.steps == 0, "a two-foot jump is not a walking step");
+  }
+  {
+    MoveTracker m; uint32_t t = 0;
+    auto feed = [&](bool up, bool land, uint16_t air, bool free, int ms) {
+      for (int i = 0; i < ms; i += 10) { t += 10; m.update(t, up, land && i == 0, air, free); }
+    };
+    for (int n = 0; n < 3; n++) {
+      feed(true, false, 0, false, 180);
+      feed(false, true, 180, false, 220);  // hops 400 ms apart, never weightless
+    }
+    CHECK(m.move == MOVE_ONE, "repeated weighted hops are a one-foot jump");
+    CHECK(m.move != MOVE_RUN, "a one-foot hop is not running");
+  }
+
   printf("\n%s (%d failed)\n", failures ? "SOME TESTS FAILED" : "ALL PASSED", failures);
   return failures ? 1 : 0;
 }

@@ -483,3 +483,102 @@ private:
 
   void fire(uint8_t ev, float why) { last = ev; count++; fired = true; info = why; }
 };
+
+// ---------------------------------------------------------------------
+// The move this foot is doing, from the laser and the gyro. No pressure
+// sensor. Walking and running are a rhythm of the foot leaving the floor
+// and coming back. A jump is the gyro going weightless while that foot is
+// up (both feet left the ground). A one-foot jump is this foot leaving the
+// floor while the gyro stays weighted, so the other foot stayed down.
+// ---------------------------------------------------------------------
+enum Move : uint8_t { MOVE_STILL = 0, MOVE_WALK = 1, MOVE_RUN = 2, MOVE_JUMP = 3, MOVE_ONE = 4 };
+
+inline const char *moveName(uint8_t m) {
+  switch (m) {
+    case MOVE_STILL: return "still";
+    case MOVE_WALK:  return "walking";
+    case MOVE_RUN:   return "running";
+    case MOVE_JUMP:  return "jump";
+    case MOVE_ONE:   return "one-foot jump";
+  }
+  return "?";
+}
+
+class MoveTracker {
+public:
+  uint8_t move = MOVE_STILL;
+  uint8_t gait = MOVE_STILL;   // walk, run, or a run of one-foot jumps
+  uint16_t steps = 0;          // laser landings that were not a two-foot jump
+  uint16_t intervalMs = 0;
+  uint16_t avgMs = 0;
+
+  // laserUp: distance says the foot is off the floor.
+  // laserLanded: true on the sample it comes back. laserAirMs is that flight.
+  // freefall: gyro says the shoe is weightless right now.
+  void update(uint32_t now, bool laserUp, bool laserLanded, uint16_t laserAirMs, bool freefall) {
+    if (laserUp && !wasUp) { maxFree = 0; freeSince = 0; upSince = now; }
+    if (laserUp && freefall) {
+      if (!freeSince) freeSince = now;
+      uint32_t ms = now - freeSince;
+      if (ms > maxFree) maxFree = ms;
+    } else if (!freefall) freeSince = 0;
+
+    if (laserLanded && wasUp) {
+      bool jumpFlight = maxFree >= JUMP_FREEFALL_MS;
+      if (jumpFlight) {
+        jumpUntil = now + JUMP_SHOW_MS;
+        landings = 0;
+        avgMs = 0;
+        intervalMs = 0;
+        gait = MOVE_STILL;
+        lastLand = 0;
+      } else if (laserAirMs >= TOF_CLEAR_MIN_MS) {
+        steps++;
+        uint32_t gap = lastLand ? now - lastLand : 0;
+        bool rhythmic = lastLand && gap >= STEP_MIN_MS && gap <= STEP_MAX_GAP_MS;
+        if (rhythmic) {
+          intervalMs = (uint16_t)(gap > 65535u ? 65535u : gap);
+          avgMs = avgMs ? (uint16_t)((avgMs + intervalMs) / 2) : intervalMs;
+          if (landings < 65535) landings++;
+          if (landings >= 2) {
+            uint16_t runLimit = RUN_STEP_MS + (gait == MOVE_RUN ? RUN_HYST_MS : 0);
+            if (avgMs < runLimit && maxFree > 0) gait = MOVE_RUN;
+            else if (avgMs < runLimit) gait = MOVE_ONE;
+            else gait = MOVE_WALK;
+          } else oneUntil = now + ONE_FOOT_SHOW_MS;
+          lastLand = now;
+        } else {
+          landings = 1;
+          avgMs = 0;
+          intervalMs = 0;
+          gait = MOVE_STILL;
+          lastLand = now;
+          oneUntil = now + ONE_FOOT_SHOW_MS;
+        }
+      }
+      maxFree = 0;
+    }
+
+    bool jumpNow = laserUp && maxFree >= JUMP_FREEFALL_MS;
+    bool inRun = gait == MOVE_RUN && lastLand && now - lastLand < RUN_HOLD_MS;
+    bool inWalk = gait == MOVE_WALK && lastLand && now - lastLand < STILL_MS;
+    bool hopping = gait == MOVE_ONE && lastLand && now - lastLand < RUN_STEP_MS;
+    if (jumpNow || (jumpUntil && now < jumpUntil)) move = MOVE_JUMP;
+    else if (inRun) move = MOVE_RUN;
+    else if (inWalk) move = MOVE_WALK;
+    else if (hopping) move = MOVE_ONE;
+    else if (laserUp && upSince && now - upSince >= ONE_FOOT_MIN_MS && maxFree < JUMP_FREEFALL_MS) move = MOVE_ONE;
+    else if (oneUntil && now < oneUntil) move = MOVE_ONE;
+    else move = MOVE_STILL;
+
+    if (jumpUntil && now >= jumpUntil) jumpUntil = 0;
+    if (oneUntil && now >= oneUntil) oneUntil = 0;
+    if (!laserUp) upSince = 0;
+    wasUp = laserUp;
+  }
+
+private:
+  bool wasUp = false;
+  uint16_t landings = 0;
+  uint32_t upSince = 0, freeSince = 0, lastLand = 0, jumpUntil = 0, oneUntil = 0, maxFree = 0;
+};
