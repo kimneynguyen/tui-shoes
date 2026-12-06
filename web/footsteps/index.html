@@ -11,7 +11,8 @@
 <body>
 <header>
   <h1>Shoe moves <span>laser + gyro</span></h1>
-  <button class="primary" id="connect" type="button">Connect shoe</button>
+  <button class="L" id="connectL" type="button">Connect left</button>
+  <button class="R" id="connectR" type="button">Connect right</button>
   <button id="reset" type="button">Reset count</button>
   <div class="status" id="status" role="status">Not connected.</div>
 </header>
@@ -26,20 +27,25 @@
       <p class="move one" id="m-one">one-foot jump</p>
     </div>
     <p class="move-now" id="moveNow" aria-live="polite"></p>
+    <p class="help">Walking and running are the feet landing in turn. A jump is both feet leaving and coming back. A one-foot jump is only one foot leaving. Each shoe learns the floor distance on its own while it sits on the floor.</p>
   </section>
 
   <section class="panel">
-    <h2>Laser</h2>
-    <div class="row"><span>Distance</span><div class="bar"><i id="distBar"></i></div><span class="num" id="dist">—</span></div>
-    <div class="row"><span>tofUp</span><div class="bar"><i id="upBar" style="--c:var(--R)"></i></div><span class="num" id="foot">—</span></div>
-    <div class="row"><span>Lift time</span><div class="bar"><i id="liftBar"></i></div><span class="num"><span id="lift">—</span><span id="liftNote"></span></span></div>
-    <p class="help">The shoe learns the floor distance on its own while it sits on the floor.</p>
+    <h2><span class="dot L" id="dotL"></span> Left <span class="tag" id="rateL"></span></h2>
+    <div class="row"><span>Distance</span><div class="bar"><i id="distBarL" style="--c:var(--L)"></i></div><span class="num" id="distL">—</span></div>
+    <div class="row"><span>tofUp</span><div class="bar"><i id="upBarL" style="--c:var(--L)"></i></div><span class="num" id="footL">—</span></div>
+    <div class="row"><span>Lift time</span><div class="bar"><i id="liftBarL" style="--c:var(--L)"></i></div><span class="num"><span id="liftL">—</span><span id="liftNoteL"></span></span></div>
+    <p class="count" id="countL" aria-live="polite">0</p>
+    <p class="help">MusicShoe-L, a0:f2:62:77:82:ae. A step is this foot leaving the floor and coming back.</p>
   </section>
 
   <section class="panel">
-    <h2>Steps <span class="tag">laser</span></h2>
-    <p class="count" id="count" aria-live="polite">0</p>
-    <p class="help">A step is the distance leaving the floor and coming back. A two-foot jump is not a step. Pick a shoe whose name starts with MusicShoe. The one on the bench is MusicShoe-L, a0:f2:62:77:82:ae.</p>
+    <h2><span class="dot R" id="dotR"></span> Right <span class="tag" id="rateR"></span></h2>
+    <div class="row"><span>Distance</span><div class="bar"><i id="distBarR" style="--c:var(--R)"></i></div><span class="num" id="distR">—</span></div>
+    <div class="row"><span>tofUp</span><div class="bar"><i id="upBarR" style="--c:var(--R)"></i></div><span class="num" id="footR">—</span></div>
+    <div class="row"><span>Lift time</span><div class="bar"><i id="liftBarR" style="--c:var(--R)"></i></div><span class="num"><span id="liftR">—</span><span id="liftNoteR"></span></span></div>
+    <p class="count" id="countR" aria-live="polite">0</p>
+    <p class="help">MusicShoe-R. A step is this foot leaving the floor and coming back.</p>
   </section>
 
   <section class="panel full">
@@ -52,14 +58,23 @@
       <span><i class="swatch gyro"></i>Gyro</span>
       <span><i class="swatch g"></i>Peak g</span>
     </div>
-    <canvas id="graph" aria-label="Distance, pitch, roll, yaw, gyro rate, and peak acceleration over the last 5 seconds"></canvas>
+    <div class="graphs">
+      <div>
+        <h3>Left</h3>
+        <canvas class="graph" id="graphL" aria-label="Left shoe distance, pitch, roll, yaw, gyro rate, and peak acceleration over the last 5 seconds"></canvas>
+      </div>
+      <div>
+        <h3>Right</h3>
+        <canvas class="graph" id="graphR" aria-label="Right shoe distance, pitch, roll, yaw, gyro rate, and peak acceleration over the last 5 seconds"></canvas>
+      </div>
+    </div>
   </section>
 
   <section class="panel full">
     <h2>Recent steps</h2>
-    <div class="cols"><span>Time</span><span>Air</span></div>
+    <div class="cols"><span>Foot</span><span>Time</span><span>Air</span></div>
     <ul id="log"></ul>
-    <p id="empty" class="help">No steps yet. Lift the shoe and set it back down.</p>
+    <p id="empty" class="help">No steps yet. Lift a shoe and set it back down.</p>
   </section>
 </main>
 <script type="module" src="footsteps.js"></script>

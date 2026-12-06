@@ -1,13 +1,15 @@
-// Live moves for the XIAO shoe: MPU-6050 gyro and VL53L1X distance. No pressure sensors.
+// Two XIAO shoes: MPU-6050 gyro and VL53L1X on each. No pressure sensors.
 // Packet layout matches xiao_foot/packet.h: 23 bytes, little endian.
+// Distance and lift time are bytes 4 and 6 so they arrive even when Bluetooth
+// only delivers the first 20 bytes. tofUp is flag 0x40 in byte 2.
 //   0 state u8 | 1 spins u8 | 2 flags u8 | 3 spinPct u8
-//   4 steps u16 | 6 stepMs u16
-//   8 pitch i8 | 9 roll i8 | 10 peakG u8 | 11 gyro u8
-//  12 yawRate i16 | 14 event u8 | 15 events u8 | 16 pose u8 | 17 air10 u8
-//  18 move u8 | 19 distMm u16 | 21 liftMs u16
+//   4 distMm u16 | 6 liftMs u16
+//   8 steps u16 | 10 stepMs u16
+//  12 pitch i8 | 13 roll i8 | 14 peakG u8 | 15 gyro u8
+//  16 yawRate i16 | 18 event u8 | 19 events u8
+//  20 pose u8 | 21 air10 u8 | 22 move u8
+// The move on the page comes from both shoes, not from byte 22.
 // Notify: service 7b1e0001-… / characteristic 7b1e0002-… at 25 Hz.
-// The shoe asks for a 64-byte MTU so all 23 bytes fit in one notification.
-// move is MOVE_* from the shoe: 0 still, 1 walking, 2 running, 3 jump, 4 one-foot jump.
 
 export const SERVICE_UUID = '7b1e0001-5d2c-4c3b-9a41-50a1c5717e00';
 export const DATA_UUID = '7b1e0002-5d2c-4c3b-9a41-50a1c5717e00';
@@ -31,41 +33,53 @@ export const MOVE_LABEL = {
   [MOVE_ONE]: 'one-foot jump',
 };
 
-// config.h TOF_CLEAR_MIN_MS: off the floor for less than this is a bump.
+// config.h. Same-foot run limit is 800 ms, so a step from one foot to the
+// other faster than half of that is running. Landings closer than ALT_MIN_MS
+// are the two feet of one jump coming back together, not two steps.
 export const MIN_LIFT_MS = 40;
+export const ALT_RUN_MS = 400;
+export const ALT_MIN_MS = 180;
+export const ALT_MAX_MS = 1200;
+export const BOTH_UP_MIN_MS = 40;
+export const JUMP_AIR_MS = 160;
+export const JUMP_SHOW_MS = 700;
+export const ONE_MIN_MS = 80;
+export const ONE_SHOW_MS = 500;
+export const GAIT_HOLD_MS = 1200;
+export const RUN_HYST_MS = 50;
 export const RECENT_LIMIT = 20;
 
 export function decodePacket(view) {
-  if (!view || typeof view.getUint8 !== 'function') return null;
-  if (view.byteLength < PACKET_BYTES) return { byteLength: view.byteLength, complete: false };
-  return {
-    byteLength: view.byteLength,
-    complete: true,
+  if (!view || typeof view.getUint8 !== 'function' || view.byteLength < 3) return null;
+  const n = view.byteLength;
+  const packet = {
+    byteLength: n,
+    complete: n >= PACKET_BYTES,
     state: view.getUint8(0),
-    spins: view.getUint8(1),
+    spins: n >= 2 ? view.getUint8(1) : 0,
     flags: view.getUint8(2),
-    spinPct: view.getUint8(3),
-    steps: view.getUint16(4, true),
-    stepMs: view.getUint16(6, true),
-    pitch: view.getInt8(8),
-    roll: view.getInt8(9),
-    peakG: view.getUint8(10),
-    gyro: view.getUint8(11),
-    yawRate: view.getInt16(12, true),
-    event: view.getUint8(14),
-    events: view.getUint8(15),
-    pose: view.getUint8(16),
-    air10: view.getUint8(17),
-    move: view.getUint8(18),
-    distMm: view.getUint16(19, true),
-    liftMs: view.getUint16(21, true),
+    spinPct: n >= 4 ? view.getUint8(3) : 0,
+    distMm: n >= 6 ? view.getUint16(4, true) : null,
+    liftMs: n >= 8 ? view.getUint16(6, true) : null,
+    steps: n >= 10 ? view.getUint16(8, true) : 0,
+    stepMs: n >= 12 ? view.getUint16(10, true) : 0,
+    pitch: n >= 13 ? view.getInt8(12) : null,
+    roll: n >= 14 ? view.getInt8(13) : null,
+    peakG: n >= 15 ? view.getUint8(14) : null,
+    gyro: n >= 16 ? view.getUint8(15) : null,
+    yawRate: n >= 18 ? view.getInt16(16, true) : null,
+    event: n >= 19 ? view.getUint8(18) : 0,
+    events: n >= 20 ? view.getUint8(19) : 0,
+    pose: n >= 21 ? view.getUint8(20) : 0,
+    air10: n >= 22 ? view.getUint8(21) : 0,
+    move: n >= 23 ? view.getUint8(22) : 0,
   };
+  packet.laser = packet.distMm != null && packet.liftMs != null;
+  packet.gyroReady = packet.yawRate != null && packet.gyro != null;
+  return packet;
 }
 
-// A step is the distance leaving the floor and coming back.
-// FLAG_TOF_UP is the shoe's tofUp bit: the firmware learned the floor and
-// the reading is past it. A two-foot jump is a move, not an extra step here;
-// the shoe already leaves those out of its own step count.
+// A step is this foot's distance leaving the floor and coming back.
 export class LaserSteps {
   constructor() {
     this.count = 0;
@@ -80,7 +94,7 @@ export class LaserSteps {
   }
 
   push(packet, at = new Date()) {
-    if (!packet?.complete || packet.distMm == null || packet.liftMs == null) return null;
+    if (!packet?.laser) return null;
     const up = (packet.flags & FLAG_TOF_UP) !== 0;
     const reading = (packet.flags & FLAG_TOF_OK) !== 0 && packet.distMm > 0;
     let step = null;
@@ -90,14 +104,122 @@ export class LaserSteps {
       this.recent.unshift(step);
       if (this.recent.length > RECENT_LIMIT) this.recent.pop();
     }
-    this.wasUp = up;
-    this.seen = true;
+    if ((packet.flags & FLAG_TOF_OK) !== 0) {
+      this.wasUp = up;
+      this.seen = true;
+    }
     return step;
   }
 }
 
-// One lane per remaining input: VL53L1X distance, and every gyro number in the packet.
-// Five seconds, one shared time axis. Signed lanes keep zero in the middle of their scale.
+// Walking and running need the feet to land in turn. A jump is both feet
+// leaving and both coming back. A one-foot jump is only one foot leaving.
+// Nothing is named until both shoes have sent a packet.
+export class PairMoves {
+  constructor() {
+    this.foot = {
+      L: this.blank(),
+      R: this.blank(),
+    };
+    this.gait = MOVE_STILL;
+    this.avgMs = 0;
+    this.lastGaitLand = 0;
+    this.bothUpSince = 0;
+    this.bothLeft = false;
+    this.jumpUntil = 0;
+    this.oneUntil = 0;
+    this.move = MOVE_STILL;
+  }
+
+  blank() {
+    return { up: false, seen: false, wasUp: false, upSince: 0, lastLand: 0 };
+  }
+
+  resetFoot(which) {
+    this.foot[which] = this.blank();
+    this.gait = MOVE_STILL;
+    this.avgMs = 0;
+    this.lastGaitLand = 0;
+    this.bothUpSince = 0;
+    this.bothLeft = false;
+    this.jumpUntil = 0;
+    this.oneUntil = 0;
+    this.move = MOVE_STILL;
+  }
+
+  update(which, packet, now) {
+    const f = this.foot[which];
+    const other = this.foot[which === 'L' ? 'R' : 'L'];
+    if (!packet?.laser) return this.move;
+
+    const up = (packet.flags & FLAG_TOF_UP) !== 0;
+    const reading = (packet.flags & FLAG_TOF_OK) !== 0 && packet.distMm > 0;
+    const landed = f.seen && f.wasUp && !up && reading && packet.liftMs >= MIN_LIFT_MS;
+
+    if (up && !f.wasUp) f.upSince = now;
+    if (!up) f.upSince = 0;
+    f.wasUp = up;
+    f.up = up;
+    f.seen = true;
+
+    if (!this.foot.L.seen || !this.foot.R.seen) {
+      this.move = MOVE_STILL;
+      return this.move;
+    }
+
+    const bothUp = this.foot.L.up && this.foot.R.up;
+    if (bothUp) {
+      if (!this.bothUpSince) this.bothUpSince = now;
+      if (now - this.bothUpSince >= BOTH_UP_MIN_MS) this.bothLeft = true;
+    } else if (!this.foot.L.up && !this.foot.R.up) {
+      this.bothUpSince = 0;
+    }
+
+    if (landed) {
+      const gap = other.lastLand ? now - other.lastLand : Infinity;
+      const together = this.bothLeft && !other.up && gap < ALT_MIN_MS;
+      f.lastLand = now;
+      if (together) {
+        this.jumpUntil = now + JUMP_SHOW_MS;
+        this.gait = MOVE_STILL;
+        this.avgMs = 0;
+        this.lastGaitLand = 0;
+        this.bothLeft = false;
+        this.oneUntil = 0;
+      } else if (!other.up && gap >= ALT_MIN_MS && gap <= ALT_MAX_MS) {
+        this.avgMs = this.avgMs ? Math.round(this.avgMs * 0.6 + gap * 0.4) : gap;
+        const limit = ALT_RUN_MS + (this.gait === MOVE_RUN ? RUN_HYST_MS : 0);
+        this.gait = this.avgMs < limit ? MOVE_RUN : MOVE_WALK;
+        this.lastGaitLand = now;
+        this.bothLeft = false;
+        this.oneUntil = 0;
+      } else if (!other.up && !this.bothLeft) {
+        this.oneUntil = now + ONE_SHOW_MS;
+        this.gait = MOVE_STILL;
+        this.avgMs = 0;
+        this.lastGaitLand = 0;
+      }
+    }
+
+    const bothUpLong = bothUp && this.bothUpSince && now - this.bothUpSince >= JUMP_AIR_MS;
+    const inJump = bothUpLong || (this.jumpUntil && now < this.jumpUntil);
+    const since = this.lastGaitLand ? now - this.lastGaitLand : Infinity;
+    const inGait = this.gait !== MOVE_STILL && since < GAIT_HOLD_MS;
+    const onlyOne = this.foot.L.up !== this.foot.R.up;
+    let oneLive = false;
+    if (onlyOne && !this.bothLeft && !inGait) {
+      const upFoot = this.foot.L.up ? this.foot.L : this.foot.R;
+      if (upFoot.upSince && now - upFoot.upSince >= ONE_MIN_MS) oneLive = true;
+    }
+
+    if (inJump) this.move = MOVE_JUMP;
+    else if (inGait) this.move = this.gait;
+    else if (oneLive || (this.oneUntil && now < this.oneUntil)) this.move = MOVE_ONE;
+    else this.move = MOVE_STILL;
+    return this.move;
+  }
+}
+
 const GRAPH_MS = 5000;
 const DIST_FLOOR = 800;
 
@@ -125,7 +247,7 @@ function createSensorGraph(canvas) {
     const rect = canvas.getBoundingClientRect();
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     const w = Math.max(1, Math.floor(rect.width * dpr));
-    const h = Math.max(1, Math.floor((rect.height || 460) * dpr));
+    const h = Math.max(1, Math.floor((rect.height || 420) * dpr));
     if (canvas.width !== w || canvas.height !== h) {
       canvas.width = w;
       canvas.height = h;
@@ -283,50 +405,18 @@ function createSensorGraph(canvas) {
 
 function boot() {
   const $ = (id) => document.getElementById(id);
-  const connectBtn = $('connect');
-  const resetBtn = $('reset');
   const statusEl = $('status');
-  const rateEl = $('rate');
-  const countEl = $('count');
-  const distEl = $('dist');
-  const footEl = $('foot');
-  const liftEl = $('lift');
-  const liftNote = $('liftNote');
+  const moveNow = $('moveNow');
   const logEl = $('log');
   const emptyEl = $('empty');
-  const dotEl = $('dot');
-  const distBar = $('distBar');
-  const upBar = $('upBar');
-  const liftBar = $('liftBar');
-  const moveNow = $('moveNow');
   const moveEls = {
     [MOVE_WALK]: $('m-walk'),
     [MOVE_RUN]: $('m-run'),
     [MOVE_JUMP]: $('m-jump'),
     [MOVE_ONE]: $('m-one'),
   };
-  const graph = createSensorGraph($('graph'));
-
-  function setBar(el, frac) {
-    el.style.width = `${Math.max(0, Math.min(1, frac)) * 100}%`;
-  }
-
-  function setFoot(up) {
-    footEl.classList.toggle('up', up);
-    footEl.classList.toggle('down', !up);
-  }
-
-  const counter = new LaserSteps();
-  let device = null;
-  let dataChar = null;
-  let label = '';
-  let sawPacket = false;
+  const moves = new PairMoves();
   let shownMove = null;
-  const rateStamps = [];
-
-  function onNotify(event) {
-    onView(event.target.value);
-  }
 
   function setStatus(text) {
     if (statusEl.textContent !== text) statusEl.textContent = text;
@@ -341,11 +431,50 @@ function boot() {
     moveNow.textContent = MOVE_LABEL[code] || '';
   }
 
-  function renderCount() {
-    countEl.textContent = String(counter.count);
+  function setBar(el, frac) {
+    el.style.width = `${Math.max(0, Math.min(1, frac)) * 100}%`;
+  }
+
+  function makeShoe(id) {
+    const shoe = {
+      id,
+      name: `MusicShoe-${id}`,
+      device: null,
+      dataChar: null,
+      connected: false,
+      counter: new LaserSteps(),
+      rateStamps: [],
+      graph: createSensorGraph($(`graph${id}`)),
+      connectBtn: $(`connect${id}`),
+      dot: $(`dot${id}`),
+      rate: $(`rate${id}`),
+      dist: $(`dist${id}`),
+      foot: $(`foot${id}`),
+      lift: $(`lift${id}`),
+      liftNote: $(`liftNote${id}`),
+      count: $(`count${id}`),
+      distBar: $(`distBar${id}`),
+      upBar: $(`upBar${id}`),
+      liftBar: $(`liftBar${id}`),
+    };
+    shoe.onNotify = (event) => onView(shoe, event.target.value);
+    shoe.connectBtn.addEventListener('click', () => connect(shoe));
+    return shoe;
+  }
+
+  const shoes = { L: makeShoe('L'), R: makeShoe('R') };
+
+  function renderLog() {
+    const steps = [];
+    for (const shoe of Object.values(shoes)) {
+      for (const step of shoe.counter.recent) steps.push({ ...step, foot: shoe.id });
+    }
+    steps.sort((a, b) => b.at - a.at);
     logEl.replaceChildren();
-    for (const step of counter.recent) {
+    for (const step of steps.slice(0, RECENT_LIMIT)) {
       const li = document.createElement('li');
+      const who = document.createElement('span');
+      who.textContent = step.foot;
       const time = document.createElement('time');
       time.dateTime = step.at.toISOString();
       time.textContent = step.at.toLocaleTimeString([], {
@@ -355,142 +484,163 @@ function boot() {
       });
       const air = document.createElement('span');
       air.textContent = `${step.airMs} ms`;
-      li.append(time, air);
+      li.append(who, time, air);
       logEl.append(li);
     }
-    emptyEl.hidden = counter.recent.length > 0;
+    emptyEl.hidden = steps.length > 0;
+    shoes.L.count.textContent = String(shoes.L.counter.count);
+    shoes.R.count.textContent = String(shoes.R.counter.count);
   }
 
-  function render(packet) {
-    renderMove(packet.move);
+  function renderLaser(shoe, packet) {
     const tofOk = (packet.flags & FLAG_TOF_OK) !== 0;
     const up = (packet.flags & FLAG_TOF_UP) !== 0;
-    if (!tofOk) {
-      distEl.textContent = 'not ranging';
-      setBar(distBar, 0);
-      footEl.textContent = '—';
-      footEl.classList.remove('up', 'down');
-      setBar(upBar, 0);
+    shoe.foot.textContent = up ? 'up' : (tofOk ? 'down' : '—');
+    shoe.foot.classList.toggle('up', up);
+    shoe.foot.classList.toggle('down', tofOk && !up);
+    setBar(shoe.upBar, up ? 1 : 0);
+    if (packet.distMm == null) return;
+    if (!tofOk && !packet.distMm) {
+      shoe.dist.textContent = 'not ranging';
+      setBar(shoe.distBar, 0);
     } else if (!packet.distMm) {
-      distEl.textContent = 'no reading';
-      setBar(distBar, 0);
-      footEl.textContent = up ? 'up' : 'down';
-      setFoot(up);
-      setBar(upBar, up ? 1 : 0);
+      shoe.dist.textContent = 'no reading';
+      setBar(shoe.distBar, 0);
     } else {
-      distEl.textContent = `${packet.distMm} mm`;
-      setBar(distBar, packet.distMm / DIST_FLOOR);
-      footEl.textContent = up ? 'up' : 'down';
-      setFoot(up);
-      setBar(upBar, up ? 1 : 0);
+      shoe.dist.textContent = `${packet.distMm} mm`;
+      setBar(shoe.distBar, packet.distMm / DIST_FLOOR);
     }
-    liftEl.textContent = `${packet.liftMs} ms`;
-    setBar(liftBar, packet.liftMs / 1000);
-    liftNote.textContent = up ? 'in the air' : (packet.liftMs ? 'last lift' : '');
+    if (packet.liftMs == null) return;
+    shoe.lift.textContent = `${packet.liftMs} ms`;
+    setBar(shoe.liftBar, packet.liftMs / 1000);
+    shoe.liftNote.textContent = up ? 'in the air' : (packet.liftMs ? 'last lift' : '');
   }
 
-  function noteRate(now) {
-    rateStamps.push(now);
+  function noteRate(shoe, now) {
+    shoe.rateStamps.push(now);
     const cut = now - 1000;
-    while (rateStamps.length && rateStamps[0] < cut) rateStamps.shift();
-    return rateStamps.length;
+    while (shoe.rateStamps.length && shoe.rateStamps[0] < cut) shoe.rateStamps.shift();
+    shoe.rate.textContent = `${shoe.rateStamps.length}/s`;
+    const total = shoes.L.rateStamps.length + shoes.R.rateStamps.length;
+    $('rate').textContent = total ? `${total}/s` : '';
   }
 
-  function onView(view) {
-    sawPacket = true;
+  function liveStatus() {
+    const left = shoes.L.connected;
+    const right = shoes.R.connected;
+    if (left && right) setStatus('Left and right live.');
+    else if (left) setStatus('Left live. Connect the right shoe to name the move.');
+    else if (right) setStatus('Right live. Connect the left shoe to name the move.');
+    else setStatus('Not connected.');
+  }
+
+  function onView(shoe, view) {
     const packet = decodePacket(view);
     if (!packet) {
-      setStatus(`${label} sent a packet that is too short to read.`);
+      setStatus(`${shoe.name} sent a packet that is too short to read.`);
       return;
     }
-    if (!packet.complete) {
-      rateEl.textContent = '';
-      setStatus(`${label} is connected, but the packet is ${packet.byteLength} bytes. Gyro, distance, and the move need all ${PACKET_BYTES}.`);
+    if (!packet.laser) {
+      setStatus(`${shoe.name} sent ${packet.byteLength} bytes. Distance and lift time need bytes 4 through 7.`);
+      if (packet.flags != null) renderLaser(shoe, packet);
       return;
     }
-    render(packet);
-    dotEl.classList.add('live');
-    graph.push({
-      t: performance.now(),
-      dist: packet.distMm > 0 ? packet.distMm : null,
-      pitch: packet.pitch,
-      roll: packet.roll,
-      yaw: packet.yawRate,
-      gyro: packet.gyro * 8,
-      g: packet.peakG / 16,
-    });
-    if (counter.push(packet)) renderCount();
-    const rate = noteRate(performance.now());
-    setStatus(`Connected to ${label}`);
-    rateEl.textContent = `${rate}/s`;
+    renderLaser(shoe, packet);
+    shoe.dot.classList.add('live');
+    shoe.connected = true;
+    const now = performance.now();
+    renderMove(moves.update(shoe.id, packet, now));
+    if (packet.gyroReady) {
+      shoe.graph.push({
+        t: now,
+        dist: packet.distMm > 0 ? packet.distMm : null,
+        pitch: packet.pitch,
+        roll: packet.roll,
+        yaw: packet.yawRate,
+        gyro: packet.gyro * 8,
+        g: packet.peakG / 16,
+      });
+    }
+    if (shoe.counter.push(packet)) renderLog();
+    noteRate(shoe, now);
+    liveStatus();
   }
 
-  async function readFootLabel(service, advertised) {
+  async function readFoot(service) {
     try {
       const footChar = await service.getCharacteristic(FOOT_UUID);
       const view = await footChar.readValue();
-      const foot = new TextDecoder().decode(view).replace(/\0/g, '').trim();
-      if (foot === 'L' || foot === 'R') return `MusicShoe-${foot}`;
+      return new TextDecoder().decode(view).replace(/\0/g, '').trim();
     } catch (err) {
-      // The advertised name is enough when the foot characteristic is missing.
+      return '';
     }
-    return advertised || 'MusicShoe';
   }
 
-  function onDisconnect() {
-    connectBtn.textContent = 'Connect shoe';
-    dotEl.classList.remove('live');
-    rateEl.textContent = '';
-    rateStamps.length = 0;
-    if (label) setStatus(`${label} disconnected. The step count is still here.`);
-    else setStatus('Disconnected.');
+  function onDisconnect(shoe) {
+    shoe.connected = false;
+    shoe.connectBtn.textContent = shoe.id === 'L' ? 'Connect left' : 'Connect right';
+    shoe.connectBtn.classList.remove('on');
+    shoe.dot.classList.remove('live');
+    shoe.rate.textContent = '';
+    shoe.rateStamps.length = 0;
+    moves.resetFoot(shoe.id);
+    renderMove(MOVE_STILL);
+    liveStatus();
   }
 
-  async function connect() {
-    if (device?.gatt?.connected) {
-      device.gatt.disconnect();
+  async function connect(shoe) {
+    if (shoe.device?.gatt?.connected) {
+      shoe.device.gatt.disconnect();
       return;
     }
     if (!navigator.bluetooth) {
       setStatus('Open this page in Chrome at http://localhost:8000. Web Bluetooth does not run from a file on disk.');
       return;
     }
-    connectBtn.disabled = true;
+    shoe.connectBtn.disabled = true;
     try {
-      device = await navigator.bluetooth.requestDevice({
-        filters: [{ namePrefix: 'MusicShoe' }],
+      const device = await navigator.bluetooth.requestDevice({
+        filters: [{ namePrefix: shoe.name }],
         optionalServices: [SERVICE_UUID],
       });
-      device.removeEventListener('gattserverdisconnected', onDisconnect);
-      device.addEventListener('gattserverdisconnected', onDisconnect);
-      setStatus('Connecting…');
+      shoe.device = device;
+      device.removeEventListener('gattserverdisconnected', shoe.onGatt);
+      shoe.onGatt = () => onDisconnect(shoe);
+      device.addEventListener('gattserverdisconnected', shoe.onGatt);
+      setStatus(shoe.id === 'L' ? 'Connecting left…' : 'Connecting right…');
       const server = await device.gatt.connect();
       const service = await server.getPrimaryService(SERVICE_UUID);
+      const marked = await readFoot(service);
+      if (marked && marked !== shoe.id) {
+        device.gatt.disconnect();
+        setStatus(`That shoe says it is ${marked}, not ${shoe.id}.`);
+        return;
+      }
       const data = await service.getCharacteristic(DATA_UUID);
-      label = await readFootLabel(service, device.name);
-      if (dataChar) dataChar.removeEventListener('characteristicvaluechanged', onNotify);
-      dataChar = data;
-      dataChar.addEventListener('characteristicvaluechanged', onNotify);
-      sawPacket = false;
+      if (shoe.dataChar) shoe.dataChar.removeEventListener('characteristicvaluechanged', shoe.onNotify);
+      shoe.dataChar = data;
+      data.addEventListener('characteristicvaluechanged', shoe.onNotify);
       try {
-        await dataChar.startNotifications();
+        await data.startNotifications();
       } catch (err) {
         if (!err || err.name !== 'InvalidStateError') throw err;
       }
-      connectBtn.textContent = 'Disconnect';
-      if (!sawPacket) setStatus(`Connected to ${label}`);
+      shoe.connected = true;
+      shoe.connectBtn.textContent = shoe.id === 'L' ? 'Disconnect left' : 'Disconnect right';
+      shoe.connectBtn.classList.add('on');
+      liveStatus();
     } catch (err) {
       if (err && err.name === 'NotFoundError') setStatus('No shoe picked.');
       else setStatus(err && err.message ? err.message : 'Could not connect.');
     } finally {
-      connectBtn.disabled = false;
+      shoe.connectBtn.disabled = false;
     }
   }
 
-  connectBtn.addEventListener('click', connect);
-  resetBtn.addEventListener('click', () => {
-    counter.clearCount();
-    renderCount();
+  $('reset').addEventListener('click', () => {
+    shoes.L.counter.clearCount();
+    shoes.R.counter.clearCount();
+    renderLog();
   });
 
   if (!navigator.bluetooth) {
