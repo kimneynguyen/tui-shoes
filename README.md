@@ -1,6 +1,6 @@
 # TUI shoes
 
-A pair of shoes to build a new world. 
+What if the way you moved made the music? 
 
 ## Pictures
 
@@ -37,12 +37,10 @@ Before you upload, set `FOOT` to `L` for the left shoe or `R` for the right shoe
 
 | Part | How many |
 |---|---|
-| Breadboard | 2 |
-| XIAO ESP32-C6 (pre-soldered) | 2 (+1 spare) |
-| GY-521 MPU-6050 gyro (pre-soldered) | 2 (+1 spare) |
-| FSR pressure sensor | 2 (+1 spare) |
-| 10K ohm resistor (red red brown) | 2 (one per shoe, for the FSR) |
-| 220 ohm capacitor | 2 (one per shoe, for the FSR) |
+| Mini Breadboard | 4 |
+| XIAO ESP32-C6 | 4 |
+| GY-521 MPU-6050 gyro| 4 |
+| Tof VL5 Time of Flight | 4 |
 | Jumper wires | a bunch |
 | USB power bank + USB-C cable | 2 |
 
