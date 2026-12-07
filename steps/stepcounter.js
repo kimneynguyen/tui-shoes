@@ -422,19 +422,21 @@
     }
   }
 
-  // Feet to sky from both shoes' flip. Stage 1: one foot rises slowly (skyClimbDeg or more, no
-  // faster than skySlowDps, quiet gyro) while the other stays near its resting angle. Stage 2: that
-  // foot is past skyStage2Flip and the other rises slowly too. Stage 3: both past skyFlip for
-  // skyHoldMs. A stage holds while its feet stay up, through wobbles shorter than skyGraceMs;
-  // stage 1 ends if the second foot has not started skyWaitMs after the first stopped rising.
-  // A rise ends 0.8 s after the foot stops climbing, so a fast raise and a hold is not a slow rise.
-  // segs is the stage history; holds are the stage-3 holds.
+  // Feet to sky from both shoes' flip. Stage 1: one foot rises slowly while the other stays near
+  // its resting angle. Stage 2: that foot is past skyStage2Flip and the other rises slowly too.
+  // Stage 3: both past skyFlip for skyHoldMs. A stage holds while its feet stay up, through wobbles
+  // shorter than skyGraceMs; stage 1 ends if the second foot has not started skyWaitMs after the
+  // first stopped rising. segs is the stage history; holds are the stage-3 holds.
+  // Rising slowly is judged over the whole lift, from the last moment the foot was near its resting
+  // angle: at least skyClimbDeg and skyClimbMs, on average no faster than skySlowDps, no quarter
+  // second faster than 2.5 x skySlowDps, a quiet gyro on average, and still going up (a new top
+  // within 0.8 s). A dancer's pose raise is fast at the start, so the slow creep at its top is not a lift.
   class SkyTracker {
     constructor(T, onEvent) {
       this.T = Object.assign({}, DEFAULTS, T || {});
       this.onEvent = onEvent || (() => {});
       this.restFlip = new RestFlip();
-      const blank = () => ({ t: -1e9, flip: 0, gyro: 0, prev: null, climbSince: 0, climbFrom: 0, top: 0, topT: 0, lastRiseT: -1e9, highSince: 0 });
+      const blank = () => ({ t: -1e9, flip: 0, gyro: 0, hist: [], downT: null, downFlip: 0, lastRiseT: -1e9, highSince: 0 });
       this.f = { L: blank(), R: blank() };
       this.stage = 0; this.lead = null; this.lastOk = 0;
       this.segs = []; this.holds = []; this.hold = null;
@@ -444,21 +446,30 @@
       const T = this.T, f = this.f[foot], flip = s.flip, gyro = s.gyro || 0;
       this.restFlip.push(foot, s);
       if (flip >= T.skyFlip) { if (!f.highSince) f.highSince = s.t; } else f.highSince = 0;
-      const prev = f.prev === null ? flip : f.prev;
-      // More than 8° between two packets with a quiet gyro is a dropout or a reset, never a slow lift.
-      if (gyro > T.skyGyro || flip - prev > 8) f.climbSince = 0;
-      else if (f.climbSince && flip > f.top) { f.top = flip; f.topT = s.t; }
-      else if (!f.climbSince && flip > prev) Object.assign(f, { climbSince: s.t, climbFrom: prev, top: flip, topT: s.t });
-      if (f.climbSince && (flip + 12 < f.top || s.t - f.topT > 800)) f.climbSince = 0;
+      f.hist.push({ t: s.t, flip, gyro });
+      while (f.hist.length && f.hist[0].t < s.t - 15000) f.hist.shift();
+      if (this.restFlip.off(foot, flip) <= T.skyDownFlip) { f.downT = s.t; f.downFlip = flip; }
+      Object.assign(f, { flip, gyro, t: s.t });
       if (this._climbing(foot, s.t)) f.lastRiseT = s.t;
-      Object.assign(f, { prev: flip, flip, gyro, t: s.t });
       this._update(s.t);
     }
     _climbing(foot, t) {
       const T = this.T, f = this.f[foot];
-      if (!f.climbSince || t - f.climbSince < T.skyClimbMs) return false;
-      const rise = f.flip - f.climbFrom;
-      return rise >= T.skyClimbDeg && rise / ((t - f.climbSince) / 1000) <= T.skySlowDps && f.gyro <= T.skyGyro;
+      if (f.downT === null || t - f.downT < T.skyClimbMs) return false;
+      const rise = f.flip - f.downFlip;
+      if (rise < T.skyClimbDeg || rise / ((t - f.downT) / 1000) > T.skySlowDps) return false;
+      const lift = f.hist.filter(x => x.t >= f.downT);
+      if (lift.reduce((a, x) => a + x.gyro, 0) / lift.length > T.skyGyro) return false;
+      const fast = 2.5 * T.skySlowDps * 0.25;
+      let top = -1, topT = 0;
+      for (let i = 0, j = 0; i < lift.length; i++) {
+        while (lift[j].t < lift[i].t - 250) j++;
+        let lo = lift[i].flip;
+        for (let k = j; k < i; k++) lo = Math.min(lo, lift[k].flip);
+        if (lift[i].flip - lo > fast) return false;
+        if (lift[i].flip > top) { top = lift[i].flip; topT = lift[i].t; }
+      }
+      return t - topT <= 800;
     }
     _off(foot) { return this.restFlip.off(foot, this.f[foot].flip); }
     _raw(t) {
