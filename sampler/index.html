@@ -118,12 +118,12 @@ td.L{color:var(--L)} td.R{color:var(--R)}
       <select id="tlSpan" title="How much time the timeline shows"><option value="30000">Last 30 s</option><option value="60000" selected>Last 1 min</option><option value="300000">Last 5 min</option><option value="0">Since connecting</option></select></h2>
     <div class="tiles" id="tiles"></div>
     <canvas id="tlCv"></canvas>
-    <div class="legend"><span>One lane per movement. Bars: walking, running and side stepping, one bar for the whole time that gait is detected (the tiles count those steps, left and right), the dancer's pose (letter = the raised foot) and feet to sky (brighter for each stage; the number is the stage). Dots: each spin, stomp and jump, with the shoe inside: L left, R right, B both feet. The right edge is now. A checked log shows here too.</span></div>
+    <div class="legend"><span>One lane per movement. Bars: walking, running and side stepping, one bar for the whole time that gait is detected (the tiles count those steps, left and right), the dancer's pose (letter = the raised foot, sole to the sky) and feet to sky (brighter for each stage; the number is the stage). Dots: each spin, stomp and jump, with the shoe inside: L left, R right, B both feet. The right edge is now. A checked log shows here too.</span></div>
   </section>
 
   <section class="panel full">
     <h2>How a step is counted</h2>
-    <p class="help" style="margin:0">Calibrated to Vinay's walks across a concrete room. Each shoe counts its own steps from the gyro board. A <b>walking step</b> is one swing over that shoe's swing line (150 °/s), followed by a landing of at least 1.3 g. A <b>small step</b>, like a side step, is a short move that lands at 1.3 g or more and then stays still. <b>Walking</b> means at least 2 steps in the last 3.5 s. Steps per minute is each foot's own rhythm, doubled. In a run the gyro never rests between strides, so a landing of 6 g or more ends that stride at its next short dip. <b>Running</b> needs 130 steps/min or more from real swings, plus hard landings (5.5 g or more on average) or fast swings (550 °/s left, 500 °/s right). At 155 steps/min or more it is running even with soft landings. It stays running until the pace drops under 115. From Vinay's two runs on concrete: 165-190 steps/min, landings about 9.5 g, swings about 670 °/s. His walk: 93-98 steps/min, about 3 g, about 400 °/s. The laser is not used to count, because its height changes with the wearer, the floor, and the clip.</p>
+    <p class="help" style="margin:0">Calibrated to Vinay's walks across a concrete room. Each shoe counts its own steps from the gyro board. A <b>walking step</b> is one swing over that shoe's swing line (150 °/s), followed by a landing of at least 1.3 g. A <b>small step</b>, like a side step, is a short move that lands at 1.3 g or more and then stays still. <b>Walking</b> means 3 steps in the last 3.5 s, counting both feet, and it starts on the packet of that third step. Steps per minute is each foot's own rhythm, doubled. In a run the gyro never rests between strides, so a landing of 6 g or more ends that stride at its next short dip. <b>Running</b> needs 130 steps/min or more from real swings, plus hard landings (5.5 g or more on average) or fast swings (550 °/s left, 500 °/s right). At 155 steps/min or more it is running even with soft landings. It stays running until the pace drops under 115. From Vinay's two runs on concrete: 165-190 steps/min, landings about 9.5 g, swings about 670 °/s. His walk: 93-98 steps/min, about 3 g, about 400 °/s. The laser is not used to count, because its height changes with the wearer, the floor, and the clip.</p>
   </section>
 
   <section class="panel shoe" id="cardL">
@@ -166,7 +166,7 @@ td.L{color:var(--L)} td.R{color:var(--R)}
 
   <section class="panel" id="sidePanel">
     <h2>Side steps</h2>
-    <p class="help" style="margin:0 0 8px">A <b>side step</b> is a small step (the foot barely swings) whose sideways push reaches <span id="sideGText">0.3</span> g. Two side steps in a row is <b>Side stepping</b>. The direction is the sign of the <b>larger</b> sideways push. The foot pushes one way to start and the other way to stop, and the first sample past the line is not the direction. A swing that peaks between 30 and 60 °/s over the walk line, and is not held there, stays a side step when the sideways push reaches 1.1 g. A real walking swing still is not one: forward walking pushes sideways too (0.5-2.4 g for Vinay). A second step does not open on the same foot while that sideways push is still going. To check the signs: step to the <b>right</b> once with each foot. If that shoe's larger push is <b>+</b>, keep +1; if it is −, pick −1.</p>
+    <p class="help" style="margin:0 0 8px">A <b>side step</b> is a small step (the foot barely swings) whose sideways push reaches <span id="sideGText">0.3</span> g. Two side steps in a row is <b>Side stepping</b>. The direction is where the foot ended up: the sideways push is added up from lift-off until the last landing hit. The foot pushes one way to start and the other way to stop, and the first sample past the line is not the direction. A swing that is not held on the walk line stays a side step when the sideways push reaches 1.1 g, even if the landing spikes the gyro. A real walking swing still is not one: it holds the line, and forward walking pushes sideways too (0.5-2.4 g for Vinay). A second touchdown on the same foot, while that sideways push is still going, extends the same step through the final landing. To check the signs: step to the <b>right</b> once with each foot. If that shoe comes out <b>left</b>, pick −1; otherwise keep +1.</p>
     <div class="row">
       <label class="help" style="margin:0">Left shoe sign <select id="f_sideSignL"><option value="1">+1</option><option value="-1">−1</option></select></label>
       <label class="help" style="margin:0">Right shoe sign <select id="f_sideSignR"><option value="1">+1</option><option value="-1">−1</option></select></label>
@@ -210,13 +210,13 @@ td.L{color:var(--L)} td.R{color:var(--R)}
       <div><span class="help">Longest</span><b id="dancerBest">0 s</b></div>
       <div class="help" id="dancerNow" style="align-self:center;font-size:15px">Not in the pose.</div>
     </div>
-    <p class="help" style="margin:0 0 8px">Balance on one foot and raise the other behind you with the knee bent, so its <b>sole</b> or its <b>toe</b> points to the sky. The raised shoe has to turn at least <span id="dRaiseText">70</span>° from flat (a vertical foot, toe to the sky, is about 90°; <span id="dSoleText">120</span>° or more is sole to the sky). The standing shoe stays within <span id="dStandText">30</span>° of its own resting angle (see the stomp and jump panel) and is not stepping. Both held <span id="dHoldText">1</span> s counts as the pose; a wobble shorter than <span id="dGraceText">0.4</span> s does not end it. Flip and pitch are in the Bluetooth packet. In every walking, running and side-step log so far, flip never went past 48°.</p>
+    <p class="help" style="margin:0 0 8px">Balance on one foot and raise the other behind you with the knee bent, so the raised shoe is completely flipped and its <b>sole</b> points to the sky. The raised shoe has to turn at least <span id="dRaiseText">120</span>° from flat. A shoe on its end, toe to the sky (about 90°), does not count. The standing shoe stays within <span id="dStandText">30</span>° of its own resting angle (see the stomp and jump panel) and is not stepping. It counts once the raised foot has stayed past that line for <span id="dHoldText">0.12</span> s without still swinging up, so a kick does not count and a slow rise stays feet to sky. A wobble shorter than <span id="dGraceText">0.4</span> s does not end it. Flip and pitch are in the Bluetooth packet. In every walking, running and side-step log so far, flip never went past 48°.</p>
     <h3 class="label" style="margin-top:6px">Flip from flat (°)</h3>
     <canvas id="flipCv" class="small"></canvas>
-    <div class="legend"><span>How far each shoe has turned from lying flat: 0 flat, 90 on its end, 180 upside down. Dashed: standing line (<span class="dStand2">30</span>), raised line (<span class="dRaise2">70</span>), sole to the sky (<span class="dSole2">120</span>). The band marks a held pose.</span></div>
+    <div class="legend"><span>How far each shoe has turned from lying flat: 0 flat, 90 on its end (toe to the sky, not the pose), 180 upside down. Dashed: standing line (<span class="dStand2">30</span>) and sole to the sky (<span class="dRaise2">120</span>). The band marks a held pose.</span></div>
     <h3 class="label" style="margin-top:12px">Pitch (°)</h3>
     <canvas id="dPitchCv" class="small"></canvas>
-    <div class="legend"><span>Toes up (+) or down (−). With the toe pointing to the sky, the raised shoe's pitch goes far up (or far down if that board is mounted the other way).</span></div>
+    <div class="legend"><span>Toes up (+) or down (−). Pitch is how the toes tilt. The pose is the sole facing the sky, which is the flip chart above, not this tilt.</span></div>
     <div class="scroll" style="margin-top:10px;max-height:180px"><table><thead><tr><th>Time</th><th>Raised</th><th>Points to the sky</th><th>Held</th><th>Details</th></tr></thead><tbody id="dancerBody"></tbody></table></div>
   </section>
 
@@ -247,7 +247,7 @@ td.L{color:var(--L)} td.R{color:var(--R)}
       <div><span class="help">Jumps</span><b id="jumpN">0</b><span class="help" id="jumpSplit">both feet 0, left foot 0, right foot 0</span></div>
       <div class="help" id="hopNow" style="align-self:center;font-size:15px">Nothing yet.</div>
     </div>
-    <p class="help" style="margin:0 0 8px">A <b>stomp</b> is a hit of <span class="t-stompG">6</span> g or more on one shoe while the other shoe stays <b>planted</b>: within <span class="t-plantFlip">20</span>° of its own resting angle, averaging under <span class="t-plantGyro">100</span> °/s, and no hit of <span class="t-plantHitG">1.6</span> g, from 0.6 s before to 0.4 s after. A <b>jump</b> counts on both feet or on one (a hop is the same movement as a jump). Every jump lands at <span class="t-jumpG">5</span> g or more; Vinay's two-foot jumps on concrete land at 8.8 to 9.9 g, his walking steps at about 3 g. On both feet: both shoes step within <span class="t-jumpPairMs">0.15</span> s (Vinay's: 24 to 38 ms apart). A side step does not block that: if both feet land that hard together, it is a jump, and that step is not also a side step. The jump is recorded at the landing, the spike after the shoe gets light, which is when its sound will play. On one foot: the same foot lands that hard twice within <span class="t-hopRepeatMs">1.5</span> s with no step of the other foot in between, however soft, while the other shoe is <b>not</b> planted (held up off the floor); the second one confirms the first. A decision shows about 1.5 s after the landing, once both shoes' data is in. The stomp line comes from Vinay's stomps on concrete, which hit 9.0 to 11.9 g; in every labeled walk, run and side-step log these find no stomps or jumps. Resting angle is each shoe's flip while both feet stand still; a shoe tilted in its clip rests away from 0, so planted is measured from there, not from flat. Resting angle now: <span id="restAngles">not learned yet (stand still for a second)</span>. Shoe's own stomp count, for comparison: <span id="shoeStomps">left 0, right 0</span>.</p>
+    <p class="help" style="margin:0 0 8px">A <b>stomp</b> is a hit of <span class="t-stompG">6</span> g or more on one shoe while the other shoe is <b>planted</b>: within <span class="t-plantFlip">20</span>° of its own resting angle, under <span class="t-plantGyro">100</span> °/s, and no hit of <span class="t-plantHitG">1.6</span> g, from 0.6 s before the hit through the packet where the foot hits. It counts on that packet, which is when its sound plays. If both feet land together, the jump wins and the hit is not also a stomp. A <b>jump</b> counts on both feet or on one (a hop is the same movement as a jump). Every jump lands at <span class="t-jumpG">5</span> g or more; Vinay's two-foot jumps on concrete land at 8.8 to 9.9 g, his walking steps at about 3 g. On both feet: both shoes land at <span class="t-jumpG">5</span> g or more within <span class="t-jumpPairMs">0.15</span> s (Vinay's: 24 to 38 ms apart), after each shoe has left the ground. The jump fires on that landing packet, which is when its sound plays. It does not wait for the step to finish, and a side step does not block it or get counted as well. On one foot: the same foot lands that hard twice within <span class="t-hopRepeatMs">1.5</span> s with no step of the other foot in between, however soft, while the other shoe is <b>not</b> planted (held up off the floor); the second one confirms the first, about 1.5 s after the first landing. The stomp line comes from Vinay's stomps on concrete, which hit 9.0 to 11.9 g. Labeled walks and runs do not hit this hard while the other shoe is planted. A hard step can, when the other shoe is still down at the hit and only moves afterwards. Resting angle is each shoe's flip while both feet stand still; a shoe tilted in its clip rests away from 0, so planted is measured from there, not from flat. Resting angle now: <span id="restAngles">not learned yet (stand still for a second)</span>. Shoe's own stomp count, for comparison: <span id="shoeStomps">left 0, right 0</span>.</p>
     <h3 class="label" style="margin-top:6px">Impact (g)</h3>
     <canvas id="hopImpactCv" class="small"></canvas>
     <div class="legend"><span>Each shoe's hardest hit since the last packet; 1 g is standing still. Dashed: landing (<span class="t-landG">2</span> g), jump landing (<span class="t-jumpG">5</span> g), stomp (<span class="t-stompG">6</span> g). S = stomp. J = jump, on the landing, at that spike's height.</span></div>
@@ -397,11 +397,11 @@ const FIELDS = [
   ['spinDeg', 10, '°', 'spin angle', 'A spin is this much turn in one direction.'],
   ['spinWindowMs', 100, 'ms', 'each 360 within', 'Each 360 has to come within this time of the last. Turning around by stepping takes about 3-4 s per 360.'],
   ['spinGapMs', 50, 'ms', 'turn ends after', 'Slower than the spin line for longer than this ends the turn. A planted foot rests about half a second between steps.'],
-  ['dancerRaiseFlip', 5, '°', 'dancer raised foot', 'The raised shoe turned at least this far from flat. Toe to the sky is about 90.'],
-  ['dancerSoleFlip', 5, '°', 'sole to the sky at', 'At or past this the sole faces the sky; under it, the toe points to the sky.'],
+  ['dancerRaiseFlip', 5, '°', 'dancer raised foot', 'The raised shoe is upside down at least this far, sole to the sky. About 90°, toe to the sky, does not count.'],
+  ['dancerSoleFlip', 5, '°', 'sole to the sky at', 'The sole faces the sky at this flip. The pose uses the raised-foot line, which starts here.'],
   ['dancerStandFlip', 5, '°', 'dancer standing foot', 'The standing shoe stays within this of its own resting angle.'],
   ['dancerStandGyro', 10, '°/s', 'standing foot calm', 'The standing shoe\'s average rotation stays under this, so stepping is not the pose.'],
-  ['dancerHoldMs', 100, 'ms', 'dancer hold', 'Both held this long counts as the pose.'],
+  ['dancerHoldMs', 10, 'ms', 'dancer settle', 'The raised foot stays past the line this long, without still swinging up, before the pose counts.'],
   ['dancerGraceMs', 50, 'ms', 'dancer wobble allowed', 'A wobble out of the pose shorter than this does not end it.'],
   ['landG', 0.1, 'g', 'landing hit', 'A hit this hard on a shoe counts as a landing.'],
   ['stompG', 0.1, 'g', 'stomp hit', 'A stomp hits at least this hard. Vinay stomps at 9 to 12 g; his steps land near 3 g, his hardest near 5 g.'],
@@ -496,6 +496,7 @@ function newCounters(){
   // One foot up and the other down looks the same in both moves; once feet to sky has begun, it owns that.
   dancer.block = () => sky.stage > 0;
   gaitSegs = [];
+  walkApproachTo = null;
 }
 
 function skyStageText(stage, lead){
@@ -514,20 +515,26 @@ function onSky(e){
 }
 // Walking, running and side stepping over time, for the movement timeline: only while Movement
 // now says so, not while a stomp, jump, spin, dancer's pose or feet to sky is showing instead.
-// One bar for the whole time that gait stays detected. The gait is decided a step or two
-// after the foot actually moves, so a new bar starts at the first of those steps. A later
-// sample of the same gait extends the bar; a gap only starts another bar once it is longer
-// than the pause between two steps of one walk (about a second).
-function recordGait(state, t){
+// One bar for the whole time that gait stays detected. Walking starts on the packet of the
+// third step (classify's at), not on the first step and not on a later sample. Running and
+// side stepping still start at the first step that decided them. A later sample of the same
+// gait extends the bar; a gap only starts another bar once it is longer than the pause
+// between two steps of one walk (about a second).
+function recordGait(state, t, at, approachTo){
   if (state !== 'walk' && state !== 'run' && state !== 'side') return;
   const last = gaitSegs[gaitSegs.length - 1];
   if (last && last.kind === state && t - last.to <= 1200){ last.to = t; return; }
-  const floor = last ? last.to : -Infinity;
+  // A run that starts before the third step used to follow a walk bar. That bar's end
+  // kept the run from reaching back to the first step. approachTo is that end.
+  const floor = last ? last.to : (state === 'run' && approachTo != null ? approachTo : -Infinity);
   let from = t;
-  for (const s of steps){
-    if (s.move || s.t > t || s.t < floor || t - s.t > 3500) continue;
-    const fits = state === 'side' ? s.kind === 'side' : s.kind === 'walk';
-    if (fits && s.t < from) from = s.t;
+  if (state === 'walk' && at != null && at <= t && at > floor) from = at;
+  else if (state !== 'walk'){
+    for (const s of steps){
+      if (s.move || s.t > t || s.t < floor || t - s.t > 3500) continue;
+      const fits = state === 'side' ? s.kind === 'side' : s.kind === 'walk';
+      if (fits && s.t < from) from = s.t;
+    }
   }
   gaitSegs.push({kind: state, from, to: t});
 }
@@ -537,17 +544,23 @@ function replayGait(rows){
   const sorted = steps.slice().sort((a, b) => a.t - b.t);
   const shown = (list, ms) => list.map(e => [e.t, e.t + ms]);
   const busy = shown(hopEvents, 2500).concat(shown(spinEvents, 2500), dancer.holds.map(h => [h.since, h.end]), sky.segs.map(sg => [sg.from, sg.to === null ? end : sg.to]));
-  let was = false;
+  let was = false, approachTo = null;
   for (let t = 0; t <= end; t += 250){
     const live = FEET.filter(f => { const [a, b] = span(f); return t >= a && t <= b; }).length;
     const c = classify(sorted.filter(s => s.t <= t), t, T, was, live);
     was = c.state === 'run';
-    if (!busy.some(([a, b]) => t >= a && t <= b)) recordGait(c.state, t);
+    if (!busy.some(([a, b]) => t >= a && t <= b)) recordGait(c.state, t, c.at, approachTo);
+    const recent = sorted.filter(s => !s.move && s.t <= t && s.t >= t - 3500);
+    const both = live < 2 || (recent.some(s => s.foot === 'L') && recent.some(s => s.foot === 'R'));
+    if (c.state !== 'run' && c.state !== 'side' && recent.length >= 2 && both) approachTo = t;
   }
 }
 
 const sideName = f => f === 'L' ? 'left' : 'right';
 function onHop(e){
+  // A jump that lands with a stomp drops that stomp. Both lists share the event object.
+  if (hopEvents.some(x => x.dropped)) hopEvents = hopEvents.filter(x => !x.dropped);
+  if (e.dropped) return;
   e.shownAt = mode === 'live' && liveT0 ? performance.now() - liveT0 : e.t;
   hopEvents.push(e);
   if (mode === 'live'){
@@ -561,7 +574,7 @@ function onHop(e){
 function onDancer(kind, h){
   if (mode === 'live'){
     if (kind === 'start') logEvent(h.raised, `DANCER POSE start: ${sideName(h.raised)} foot raised (flip ${Math.round(h.maxFlip)}°), standing on the ${sideName(h.stand)} foot`);
-    else logEvent(h.raised, `DANCER POSE end: ${sideName(h.raised)} foot raised, ${h.kind === 'sole' ? 'sole' : 'toe'} to the sky, held ${(h.heldMs / 1000).toFixed(1)} s, flip up to ${Math.round(h.maxFlip)}°, standing foot wobble ${Math.round(h.rollMax - h.rollMin)}°`);
+    else logEvent(h.raised, `DANCER POSE end: ${sideName(h.raised)} foot raised, sole to the sky, held ${(h.heldMs / 1000).toFixed(1)} s, flip up to ${Math.round(h.maxFlip)}°, standing foot wobble ${Math.round(h.rollMax - h.rollMin)}°`);
   }
   scheduleDraw();
 }
@@ -947,7 +960,7 @@ function drawLaser(){
   }
 }
 
-let wasRunning = false;
+let wasRunning = false, walkApproachTo = null;
 function movement(){
   nowInfo = {gait: 'off', dancer: {state: 'none'}, sky: {stage: 0}};
   if (mode === 'replay') return {cls:'off', sound:null, text:'Saved log', why:'Counting a saved log. Connect a shoe to go back to live.'};
@@ -967,7 +980,7 @@ function movement(){
       : `${skyStageText(sk.stage, sk.lead).replace(/^./, x => x.toUpperCase())} (left ${Math.round(sk.flipL)}°, right ${Math.round(sk.flipR)}°).`) + note});
   if (sk.stage >= 2) return skyMove();
   if (dn.state === 'pose'){
-    return {cls:'dancer', sound:'dancer', text:"Dancer's pose", why:`${NAME[dn.raised]} foot raised, ${dn.kind === 'sole' ? 'sole' : 'toe'} to the sky (flip ${Math.round(dn.maxFlip)}°), standing on the ${sideName(dn.stand)} foot, held ${(dn.heldMs / 1000).toFixed(1)} s.` + note};
+    return {cls:'dancer', sound:'dancer', text:"Dancer's pose", why:`${NAME[dn.raised]} foot raised, sole to the sky (flip ${Math.round(dn.maxFlip)}°), standing on the ${sideName(dn.stand)} foot, held ${(dn.heldMs / 1000).toFixed(1)} s.` + note};
   }
   // A decision comes about 1.5 s after the landing; hold it 2.5 s from when it shows.
   const recentHop = hopEvents.filter(e => nowRel - e.shownAt <= 2500);
@@ -987,8 +1000,11 @@ function movement(){
     return {cls:'spin', sound:'spin', soundId: sp.shownAt, text:`Spin ${sp.dir > 0 ? 'left ↺' : 'right ↻'}`, why:`${NAME[sp.foot]} shoe's 360 number ${sp.inTurn} of this turn, fastest ${Math.round(sp.peak)} °/s. ${body} body spin${body === 1 ? '' : 's'} so far.` + note};
   }
   if (sk.stage === 1) return skyMove();
-  recordGait(c.state, nowRel);
-  if (c.state === 'still') return {cls:'still', sound:'still', text:'Standing still', why:(c.oneFoot ? `${c.recent} steps in the last 3.5 s, all from one foot; walking needs both feet.` : c.recent ? '1 step in the last 3.5 s.' : 'No steps in the last 3.5 s.') + note};
+  recordGait(c.state, nowRel, c.at, walkApproachTo);
+  const approach = steps.filter(s => !s.move && s.t <= nowRel && s.t >= nowRel - 3500);
+  const approachBoth = live.length < 2 || (approach.some(s => s.foot === 'L') && approach.some(s => s.foot === 'R'));
+  if (c.state !== 'run' && c.state !== 'side' && approach.length >= 2 && approachBoth) walkApproachTo = nowRel;
+  if (c.state === 'still') return {cls:'still', sound:'still', text:'Standing still', why:(c.oneFoot ? `${c.recent} steps in the last 3.5 s, all from one foot; walking needs both feet.` : c.recent === 1 ? '1 step in the last 3.5 s.' : c.recent ? `${c.recent} steps in the last 3.5 s.` : 'No steps in the last 3.5 s.') + note};
   const parts = [c.spm ? `${c.spm} steps/min` : 'pace not measured yet', `${c.recent} steps in the last 3.5 s`];
   if (c.pairs) parts.push(`feet took turns ${c.turns} of ${c.pairs} times`);
   const why = parts.join(', ') + '.' + (c.reason ? ` ${c.reason.charAt(0).toUpperCase() + c.reason.slice(1)}.` : '') + note;
@@ -1077,7 +1093,11 @@ function stepsForGait(){
   const segs = gaitSegs.slice().sort((a, b) => a.from - b.from || a.to - b.to);
   for (const g of segs){
     for (const s of steps){
-      if (s.move || claimed.has(s) || s.t < g.from - 3500 || s.t > g.to) continue;
+      if (s.move || claimed.has(s) || s.t > g.to) continue;
+      // A walk bar starts at the third step, so the first two are still inside the
+      // 3.5 s window. A run bar does not reach back before it starts, or the steps
+      // that led into the run would leave the walk count.
+      if (s.t < (g.kind === 'run' ? g.from : g.from - 3500)) continue;
       if (g.kind === 'side'){ if (s.kind === 'side'){ buckets.side.push(s); claimed.add(s); } }
       else if (s.kind === 'walk'){ buckets[g.kind].push(s); claimed.add(s); }
     }
@@ -1109,7 +1129,7 @@ function movementTiles(){
   tiles.jump = {on: fresh(jumps), st: fresh(jumps) ? (lastJump.foot === 'both' ? 'both feet' : `${sideName(lastJump.foot)} foot`) : '', ct: jumps.length, sub: `both feet ${jumps.filter(e => e.foot === 'both').length}, one foot ${jumps.filter(e => e.foot !== 'both').length}`};
   const dn = nowInfo.dancer;
   const holds = dancer ? dancer.holds.map(h => h.heldMs).concat(dn.state === 'pose' ? [dn.heldMs] : []) : [];
-  tiles.dancer = {on: dn.state === 'pose', st: dn.state === 'pose' ? `${sideName(dn.raised)} foot up, ${secs(dn.heldMs)}` : dn.state === 'getting' ? 'getting into it' : '', ct: holds.length, sub: holds.length ? `longest ${secs(Math.max(...holds))}` : 'not yet'};
+  tiles.dancer = {on: dn.state === 'pose', st: dn.state === 'pose' ? `${sideName(dn.raised)} sole up, ${secs(dn.heldMs)}` : dn.state === 'getting' ? 'getting into it' : '', ct: holds.length, sub: holds.length ? `longest ${secs(Math.max(...holds))}` : 'sole to the sky'};
   const sk = nowInfo.sky;
   const skyHolds = sky ? sky.holds.map(h => h.heldMs).concat(sk.stage === 3 ? [sk.heldMs] : []) : [];
   const furthest = sky && sky.segs.length ? Math.max(...sky.segs.map(x => x.stage)) : 0;
@@ -1247,8 +1267,10 @@ function drawDancer(){
   const pts = key => FEET.map(f => ({color: COLOR[f], pts: samples[f].filter(s => Number.isFinite(s[key])).map(s => ({t: s.t, v: s[key]}))}));
   const off = mode === 'live' ? (liveT0 || 0) - logT0 : 0;
   const holds = dancer.holds.concat(dancer.active ? [Object.assign({}, dancer.active, {end: dancer.active.lastOk})] : []);
-  const marks = holds.map(h => ({t: h.since, v: Math.min(175, h.maxFlip), text: `${h.raised === 'L' ? 'L' : 'R'} ${h.maxFlip >= T.dancerSoleFlip ? 'sole' : 'toe'} up`, color: COLOR[h.raised]}));
-  const g = drawSeries($('flipCv'), pts('flip'), {lo: 0, hi: 180, lines: [{v: T.dancerStandFlip}, {v: T.dancerRaiseFlip}, {v: T.dancerSoleFlip, color: '#f2c94c'}], marks});
+  const marks = holds.map(h => ({t: h.since, v: Math.min(175, h.maxFlip), text: `${h.raised === 'L' ? 'L' : 'R'} sole up`, color: COLOR[h.raised]}));
+  const lines = [{v: T.dancerStandFlip}, {v: T.dancerRaiseFlip, color: '#f2c94c'}];
+  if (T.dancerSoleFlip !== T.dancerRaiseFlip) lines.push({v: T.dancerSoleFlip, color: '#f2c94c'});
+  const g = drawSeries($('flipCv'), pts('flip'), {lo: 0, hi: 180, lines, marks});
   const cv = $('flipCv'), ctx = cv.getContext('2d');
   ctx.save(); ctx.globalAlpha = 0.12;
   for (const h of holds){ ctx.fillStyle = COLOR[h.raised]; const x0 = g.X(h.since), x1 = g.X(h.end || h.lastOk); ctx.fillRect(x0, 10, Math.max(2, x1 - x0), cv.getBoundingClientRect().height - 28); }
@@ -1262,15 +1284,15 @@ function drawDancer(){
   const best = Math.max(0, ...all.map(h => h.heldMs));
   $('dancerBest').textContent = `${(best / 1000).toFixed(1)} s`;
   $('dancerNow').textContent = now.state === 'pose'
-    ? `In the pose: ${sideName(now.raised)} foot raised, ${now.kind === 'sole' ? 'sole' : 'toe'} to the sky, held ${(now.heldMs / 1000).toFixed(1)} s.`
+    ? `In the pose: ${sideName(now.raised)} foot raised, sole to the sky, held ${(now.heldMs / 1000).toFixed(1)} s.`
     : now.state === 'getting' ? `Getting into it: ${sideName(now.raised)} foot raised ${(now.heldMs / 1000).toFixed(1)} s of ${T.dancerHoldMs / 1000} s.` : 'Not in the pose.';
-  for (const [id, v] of [['dRaiseText', T.dancerRaiseFlip], ['dSoleText', T.dancerSoleFlip], ['dStandText', T.dancerStandFlip], ['dHoldText', T.dancerHoldMs / 1000], ['dGraceText', T.dancerGraceMs / 1000]]) $(id).textContent = v;
+  for (const [id, v] of [['dRaiseText', T.dancerRaiseFlip], ['dStandText', T.dancerStandFlip], ['dHoldText', T.dancerHoldMs / 1000], ['dGraceText', T.dancerGraceMs / 1000]]) { const n = $(id); if (n) n.textContent = v; }
   document.querySelectorAll('.dStand2').forEach(n => n.textContent = T.dancerStandFlip);
   document.querySelectorAll('.dRaise2').forEach(n => n.textContent = T.dancerRaiseFlip);
   document.querySelectorAll('.dSole2').forEach(n => n.textContent = T.dancerSoleFlip);
   const list = dancer.holds.slice(-20).reverse();
   $('dancerBody').innerHTML = list.length
-    ? list.map(h => `<tr><td>${(h.since / 1000).toFixed(2)} s</td><td class="${h.raised}">${NAME[h.raised]}</td><td>${h.kind === 'sole' ? 'sole' : 'toe'}</td><td>${(h.heldMs / 1000).toFixed(1)} s</td><td>flip up to ${Math.round(h.maxFlip)}°, standing on the ${sideName(h.stand)} foot, wobble ${Math.round(h.rollMax - h.rollMin)}°</td></tr>`).join('')
+    ? list.map(h => `<tr><td>${(h.since / 1000).toFixed(2)} s</td><td class="${h.raised}">${NAME[h.raised]}</td><td>sole</td><td>${(h.heldMs / 1000).toFixed(1)} s</td><td>flip up to ${Math.round(h.maxFlip)}°, standing on the ${sideName(h.stand)} foot, wobble ${Math.round(h.rollMax - h.rollMin)}°</td></tr>`).join('')
     : '<tr><td colspan="5" style="color:var(--mute)">No holds yet.</td></tr>';
 }
 
@@ -1351,7 +1373,7 @@ function drawSeries(cv, series, opts){
 function drawSide(){
   const pts = (key, fn) => FEET.map(f => ({color: COLOR[f], pts: samples[f].filter(s => Number.isFinite(s[key])).map(s => ({t: s.t, v: fn ? fn(s[key]) : s[key]}))}));
   const zero = {v: 0, dash: [1, 0], color: '#2a2f3a'};
-  const marks = steps.filter(sideStep).map(s => ({t: s.t, v: (s.sideSign || s.sideFirst || 1) * (s.sidePeak || T.sideG), text: s.dir > 0 ? '→' : '←', color: COLOR[s.foot]}));
+  const marks = steps.filter(sideStep).map(s => ({t: s.t, v: (s.sideDir || s.sideSign || s.sideFirst || 1) * (s.sidePeak || T.sideG), text: s.dir > 0 ? '→' : '←', color: COLOR[s.foot]}));
   drawSeries($('pitchCv'), pts('pitch'), {lo: -30, hi: 30, symmetric: true, lines: [zero]});
   drawSeries($('sideCv'), pts('push'), {lo: -1, hi: 1, symmetric: true, lines: [{v: T.sideG}, {v: -T.sideG}, zero], marks});
   drawSeries($('impactCv'), pts('g'), {lo: 0, hi: 3, lines: [{v: T.heelG}, {v: 1, dash: [1, 0], color: '#2a2f3a'}]});
@@ -1365,7 +1387,7 @@ function drawSide(){
 function renderSideList(){
   const list = steps.filter(sideStep).slice(-30).reverse();
   $('sideBody').innerHTML = list.length
-    ? list.map(s => `<tr><td>${(s.t / 1000).toFixed(2)} s</td><td class="${s.foot}">${NAME[s.foot]}</td><td>${s.dir > 0 ? 'right →' : 'left ←'}</td><td>${s.sidePeak.toFixed(2)} g, larger push ${(s.sideSign || s.sideFirst) > 0 ? '+' : '−'}</td></tr>`).join('')
+    ? list.map(s => `<tr><td>${(s.t / 1000).toFixed(2)} s</td><td class="${s.foot}">${NAME[s.foot]}</td><td>${s.dir > 0 ? 'right →' : 'left ←'}</td><td>${s.sidePeak.toFixed(2)} g, moved ${(s.sideDir || s.sideSign || s.sideFirst) > 0 ? '+' : '−'}</td></tr>`).join('')
     : '<tr><td colspan="4" style="color:var(--mute)">No side steps yet.</td></tr>';
   renderFbList();
 }
