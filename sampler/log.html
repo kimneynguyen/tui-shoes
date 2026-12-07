@@ -35,6 +35,9 @@ details.panel summary::-webkit-details-marker{display:none}
 details.panel summary:before{content:"▸";color:var(--mute);font-size:12px}
 details[open] summary:before{content:"▾"}
 canvas.plot{width:100%;height:168px;background:#0a0c10;border-radius:8px;display:block;margin-top:8px;touch-action:none;cursor:grab}
+canvas.plot.tall{height:240px}
+.how{background:#0f1217;border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin-bottom:12px;color:var(--mute);font-size:13px}
+.how b{color:var(--text)}
 canvas.plot.brush{cursor:crosshair}
 canvas.plot.grabbing{cursor:grabbing}
 canvas.overview{width:100%;height:64px;background:#0a0c10;border-radius:8px;display:block;touch-action:none;cursor:crosshair}
@@ -70,6 +73,7 @@ td.shoeL{color:var(--L)} td.shoeR{color:var(--R)} td.shoeL2{color:var(--L2)} td.
 <div class="wrap">
   <div>
     <div class="drop" id="drop">Drop a sampler log here. Time starts at the first packet.</div>
+    <div class="how">A <b>step</b> is the laser coming back to the floor after that foot was at least <b>80 mm</b> above the learned floor for <b>40 ms</b>. A <b>run</b> is the next landing of the same foot <b>250–800 ms</b> later. The gyro does not add steps. If the shoe was weightless for <b>160 ms</b> during that lift, the landing is a jump and is not counted. Shaded spans are off the floor. Dots on the laser are takeoff, landing, step, and run.</div>
     <div class="toolbar">
       <button type="button" id="resetZoom">Reset zoom</button>
       <button type="button" id="brushBtn" title="Drag across any graph to zoom every panel to that span">Brush</button>
@@ -84,9 +88,14 @@ td.shoeL{color:var(--L)} td.shoeR{color:var(--R)} td.shoeL2{color:var(--L2)} td.
     <div class="readout" id="readout"></div>
   </div>
   <aside class="panel" id="thresh">
-    <h2>Thresholds</h2>
-    <p class="help">These are the detection values. Edit one and the lines, the marks, and the list update together. Left and right each have a forward sign, because pitch’s direction depends on which way the board faces.</p>
+    <h2>Laser step thresholds</h2>
+    <p class="help">These are the values that turn a laser landing into a step or a run. Edit one and the lines, the marks, and the list update together.</p>
     <div id="fields"></div>
+    <details style="margin-top:10px">
+      <summary style="cursor:pointer;color:var(--mute);font-size:13px">Other sensors (stomp, tap, spin…)</summary>
+      <p class="help">Forward sign only changes pitch. It does not change laser steps.</p>
+      <div id="moreFields"></div>
+    </details>
     <div class="toolbar" style="margin-top:12px">
       <button type="button" id="resetT">Reset values</button>
     </div>
@@ -94,7 +103,8 @@ td.shoeL{color:var(--L)} td.shoeR{color:var(--R)} td.shoeL2{color:var(--L2)} td.
 </div>
 <section id="actions">
   <div class="panel">
-    <h2>Actions in this window <span class="help" id="actionCount"></span></h2>
+    <h2>Steps and runs in this window <span class="help" id="actionCount"></span></h2>
+    <label class="help" style="display:block;margin:0 0 8px"><input type="checkbox" id="showAll"> Show stomps, taps, and the rest</label>
     <div class="key" id="kindKey"></div>
     <div class="scroll"><table><thead><tr><th>Time</th><th>Shoe</th><th>Action</th><th>Why</th></tr></thead><tbody id="actionBody"></tbody></table></div>
   </div>
@@ -108,12 +118,21 @@ const KIND_COLOR = {
   freefall:'#9ecbff', land:'#4cc38a', jump:'#c084fc', 'off floor':'#c084fc',
   landed:'#4cc38a', tilt:'#f5a54a', sky:'#a58bff', spin:'#3fd0c0'
 };
+const FOCUS_KINDS = ['off floor', 'landed', 'step', 'run', 'jump'];
+const FOCUS_KEYS = new Set(['tofMin','tofBand','tofClear','tofClearMs','jumpMs','fallG','fallMs','stepMinMs','stepMaxMs','runMs']);
 const FIELDS = [
-  ['Step', 'stepG', 1.6, 0.05, 'g', 'A hit harder than this is a step.'],
-  ['Step', 'resetG', 1.15, 0.05, 'g', 'The hit has to fall back under this before the next step counts.'],
-  ['Step', 'stepMinMs', 250, 10, 'ms', 'Two hits closer than this count as one step.'],
-  ['Step', 'stepMaxMs', 2000, 10, 'ms', 'A pause longer than this starts over. That next step is not a run.'],
-  ['Step', 'runMs', 800, 10, 'ms', 'A step this soon after the previous one is a run.'],
+  ['Laser', 'tofMin', 30, 1, 'mm', 'Closer than this is ignored. It is not a real floor.'],
+  ['Laser', 'tofBand', 40, 1, 'mm', 'Readings within this of the learned floor can update that floor.'],
+  ['Laser', 'tofClear', 80, 1, 'mm', 'This far above the learned floor means the foot is off the floor.'],
+  ['Laser', 'tofClearMs', 40, 10, 'ms', 'Off the floor for less than this is a bump, not a step.'],
+  ['Step and run', 'stepMinMs', 250, 10, 'ms', 'Two landings closer than this count as one step.'],
+  ['Step and run', 'stepMaxMs', 2000, 10, 'ms', 'A pause longer than this starts over. That next landing is not a run.'],
+  ['Step and run', 'runMs', 800, 10, 'ms', 'A landing this soon after the previous one of the same foot is a run.'],
+  ['Jump skip', 'fallG', 0.4, 0.05, 'g', 'Total acceleration under this is weightless.'],
+  ['Jump skip', 'fallMs', 40, 10, 'ms', 'It has to stay under that for this long. A shorter dip is a bump.'],
+  ['Jump skip', 'jumpMs', 160, 10, 'ms', 'Weightless this long while the laser foot is up makes the landing a jump, not a step.'],
+  ['Hit, not a step', 'stepG', 1.6, 0.05, 'g', 'A hit harder than this marks the foot pressed. It is not a step.'],
+  ['Hit, not a step', 'resetG', 1.15, 0.05, 'g', 'The hit has to fall back under this before the next press.'],
   ['Stomp', 'stompG', 3.5, 0.1, 'g', 'The peak in the window after the foot presses, above this, is a stomp.'],
   ['Stomp', 'stompMs', 80, 10, 'ms', 'How long after the press to keep looking for that peak.'],
   ['Tap', 'tapG', 1.4, 0.1, 'g', 'Impact above this, and still under the stomp line.'],
@@ -122,17 +141,10 @@ const FIELDS = [
   ['Kick', 'kickG', 2.5, 0.1, 'g', 'Acceleration above this while the foot is up.'],
   ['Kick', 'kickDps', 700, 10, '°/s', 'The gyro faster than this during that time in the air.'],
   ['Kick', 'kickAirMs', 120, 10, 'ms', 'The foot has to be off the ground at least this long. One kick each lift.'],
-  ['Freefall and jump', 'fallG', 0.4, 0.05, 'g', 'Total acceleration under this is weightless.'],
-  ['Freefall and jump', 'fallMs', 40, 10, 'ms', 'It has to stay under that for this long. A shorter dip is a bump.'],
   ['Freefall and jump', 'landG', 1.2, 0.05, 'g', 'A hit over this ends the time in the air.'],
   ['Freefall and jump', 'settleG', 0.8, 0.05, 'g', 'Back above this, for the settle time below, also ends a soft landing.'],
   ['Freefall and jump', 'settleMs', 100, 10, 'ms', 'How long it must stay above the settle line to count as a soft landing.'],
   ['Freefall and jump', 'airMaxMs', 2000, 50, 'ms', 'Weightless longer than this is a dropped shoe, not a jump.'],
-  ['Freefall and jump', 'jumpMs', 160, 10, 'ms', 'Weightless at least this long while the laser says the foot is up.'],
-  ['Laser', 'tofMin', 30, 1, 'mm', 'Closer than this is ignored. It is not a real floor.'],
-  ['Laser', 'tofBand', 40, 1, 'mm', 'Readings within this of the learned floor can update that floor.'],
-  ['Laser', 'tofClear', 80, 1, 'mm', 'This far above the learned floor means the foot is off the floor.'],
-  ['Laser', 'tofClearMs', 40, 10, 'ms', 'Off the floor for less than this is a bump, not air time.'],
   ['Tilt and sky', 'tiltDeg', 20, 1, '°', 'Pitch or roll past this is a tilt.'],
   ['Tilt and sky', 'tiltExit', 12, 1, '°', 'It has to come back under this to count as flat again.'],
   ['Tilt and sky', 'skyPitch', 60, 1, '°', 'Toes up more than this, after the forward sign, is sky.'],
@@ -163,11 +175,13 @@ function defaults(){
 }
 
 function buildFields(){
-  const host = $('fields');
-  let group = '';
+  const hosts = {focus: $('fields'), more: $('moreFields')};
+  let group = {focus:'', more:''};
   for (const [g, key, val, step, unit, meaning] of FIELDS){
-    if (g !== group){
-      group = g;
+    const which = FOCUS_KEYS.has(key) ? 'focus' : 'more';
+    const host = hosts[which];
+    if (g !== group[which]){
+      group[which] = g;
       const h = document.createElement('h3');
       h.textContent = g;
       host.appendChild(h);
@@ -185,7 +199,7 @@ function buildFields(){
   }
 }
 function wireThresholds(){
-  $('fields').querySelectorAll('input,select').forEach(el => el.addEventListener('input', onThreshold));
+  document.querySelectorAll('#fields input, #fields select, #moreFields input, #moreFields select').forEach(el => el.addEventListener('input', onThreshold));
 }
 
 function keyLabel(key){
@@ -238,7 +252,7 @@ function parseLog(text){
       pitch:num[5], roll:num[6], g:num[7] / 16, yaw:num[8], gyro:num[9] * 8,
       flags:num[10], event:num[11], events:num[12], pose:num[13], air10:num[14],
       move:num[15], dist:num[16], lift:num[17], flip: Number.isFinite(num[18]) ? num[18] : 0,
-      floor:null, clear:false
+      floor:null, clear:false, detSteps:0, detGap:0
     });
   }
   if (!out.length) throw new Error('No Bluetooth packets in that file.');
@@ -258,8 +272,9 @@ function detectFoot(samples, sign){
   const fire = (s, kind, detail) => ev.push({t:s.t, foot:s.foot, kind, detail});
   let floor = 0, known = false, clear = false, upSince = null, sinceMs = null;
   let airborne = false, lowSince = null, normalSince = null, airSince = null, blocked = false;
-  let freeSince = null, jumpFired = false;
-  let down = false, lastStep = null, upSinceAccel = null;
+  let freeSince = null, jumpFired = false, maxFree = 0;
+  let laserCount = 0, lastLand = null, intervalMs = 0, prevInterval = 0, avgMs = 0, landings = 0;
+  let down = false, upSinceAccel = null;
   const recent = [1, 1, 1];
   let ri = 0, stompUntil = null, stompPeak = 0;
   let prevPitch = null, prevT = null, toesDown = null, toesRate = 0, tapHigh = false;
@@ -293,10 +308,35 @@ function detectFoot(samples, sign){
         const air = now - sinceMs;
         clear = false; laserLanded = true; upSince = null;
         fire(s, 'landed', Math.round(air) + ' ms off the floor, ' + Math.round(dist) + ' mm');
+        const jumpFlight = maxFree >= T.jumpMs;
+        if (jumpFlight){
+          fire(s, 'jump', Math.round(maxFree) + ' ms weightless, so this landing is not a step');
+          landings = 0; avgMs = 0; intervalMs = 0; prevInterval = 0; lastLand = null;
+        } else if (air >= T.tofClearMs){
+          laserCount++;
+          const gap = lastLand != null ? now - lastLand : 0;
+          const rhythmic = lastLand != null && gap >= T.stepMinMs && gap <= T.stepMaxMs;
+          if (rhythmic){
+            intervalMs = gap;
+            avgMs = prevInterval ? (prevInterval + intervalMs) / 2 : intervalMs;
+            prevInterval = intervalMs;
+            landings++;
+            if (landings >= 2 && avgMs <= T.runMs) fire(s, 'run', 'average gap ' + Math.round(avgMs) + ' ms (this landing ' + Math.round(gap) + ' ms), ' + Math.round(air) + ' ms off the floor');
+            else fire(s, 'step', Math.round(gap) + ' ms after the last landing of this foot, ' + Math.round(air) + ' ms off the floor');
+            lastLand = now;
+          } else {
+            landings = 1; avgMs = 0; intervalMs = 0; prevInterval = 0;
+            fire(s, 'step', (gap ? Math.round(gap) + ' ms after a pause, ' : 'first landing, ') + Math.round(air) + ' ms off the floor');
+            lastLand = now;
+          }
+        }
+        maxFree = 0; freeSince = null;
       }
     }
     s.floor = known ? floor : null;
     s.clear = clear;
+    s.detSteps = laserCount;
+    s.detGap = intervalMs;
 
     let stillAir = airborne;
     if (blocked){
@@ -323,6 +363,7 @@ function detectFoot(samples, sign){
     }
     if (clear && stillAir){
       if (freeSince == null) freeSince = now;
+      maxFree = Math.max(maxFree, now - freeSince);
       if (!jumpFired && now - freeSince >= T.jumpMs){
         jumpFired = true;
         fire(s, 'jump', 'weightless ' + Math.round(now - freeSince) + ' ms with the foot up');
@@ -335,13 +376,6 @@ function detectFoot(samples, sign){
       down = true;
       stompUntil = now + T.stompMs;
       stompPeak = Math.max(recent[0], recent[1], recent[2]);
-      if (lastStep == null || now - lastStep >= T.stepMinMs){
-        const gap = lastStep == null ? 0 : now - lastStep;
-        const fresh = !gap || gap > T.stepMaxMs;
-        lastStep = now;
-        if (!fresh && gap <= T.runMs) fire(s, 'run', Math.round(gap) + ' ms after the last step, ' + g.toFixed(2) + ' g');
-        else fire(s, 'step', (fresh ? 'first step, ' : Math.round(gap) + ' ms after the last step, ') + g.toFixed(2) + ' g');
-      }
     } else if (down && g < T.resetG){
       down = false;
       upSinceAccel = now;
@@ -449,15 +483,14 @@ async function loadUrl(url){
 }
 
 const PANELS = [
-  {id:'dist', title:'Laser distance', unit:'mm', kinds:['off floor','landed'],
-    y:(s, foot) => s.dist, floor:true},
-  {id:'impact', title:'Impact', unit:'g', kinds:['step','run','stomp','tap','kick','freefall','land','jump'],
-    y:(s) => s.g},
-  {id:'pitch', title:'Pitch', unit:'°', kinds:['tilt','sky'], y:(s) => s.pitch},
-  {id:'roll', title:'Roll', unit:'°', kinds:['tilt'], y:(s) => s.roll, tiltSide:true},
-  {id:'gyro', title:'Gyro', unit:'°/s', kinds:['spin','kick'], y:(s) => s.gyro, yaw:true},
-  {id:'steps', title:'Step count', unit:'', kinds:['step','run'], y:(s) => s.steps, step:true},
-  {id:'gap', title:'Time between steps', unit:'ms', kinds:['step','run'], y:(s) => s.stepMs > 0 ? s.stepMs : null, step:true}
+  {id:'distL', title:'Left laser', unit:'mm', kinds:FOCUS_KINDS, y:s => s.dist, laser:true, only:'L', open:true, tall:true},
+  {id:'distR', title:'Right laser', unit:'mm', kinds:FOCUS_KINDS, y:s => s.dist, laser:true, only:'R', open:true, tall:true},
+  {id:'steps', title:'Step count from the laser', unit:'', kinds:['step','run'], y:s => s.detSteps, shoe:s => s.steps, step:true, open:true},
+  {id:'gap', title:'Time between laser landings', unit:'ms', kinds:['step','run'], y:s => s.detGap > 0 ? s.detGap : null, shoe:s => s.stepMs > 0 ? s.stepMs : null, step:true, open:true},
+  {id:'impact', title:'Impact', unit:'g', kinds:['stomp','tap','kick','freefall','land','jump'], y:s => s.g, open:false},
+  {id:'pitch', title:'Pitch', unit:'°', kinds:['tilt','sky'], y:s => s.pitch, open:false},
+  {id:'roll', title:'Roll', unit:'°', kinds:['tilt'], y:s => s.roll, tiltSide:true, open:false},
+  {id:'gyro', title:'Gyro', unit:'°/s', kinds:['spin','kick'], y:s => s.gyro, yaw:true, open:false}
 ];
 
 function buildGraphs(){
@@ -465,8 +498,8 @@ function buildGraphs(){
   for (const p of PANELS){
     const d = document.createElement('details');
     d.className = 'panel';
-    d.open = true;
-    d.innerHTML = `<summary><h2>${p.title}</h2></summary><canvas class="plot" id="cv-${p.id}"></canvas><div class="key" id="key-${p.id}"></div>`;
+    d.open = p.open !== false;
+    d.innerHTML = `<summary><h2>${p.title}</h2></summary><canvas class="plot${p.tall ? ' tall' : ''}" id="cv-${p.id}"></canvas><div class="key" id="key-${p.id}"></div>`;
     d.addEventListener('toggle', () => draw());
     host.appendChild(d);
     const cv = d.querySelector('canvas');
@@ -482,9 +515,9 @@ function buildGraphs(){
   ov.addEventListener('pointerup', e => onUp(e));
   ov.addEventListener('pointercancel', e => onUp(e));
   const key = $('kindKey');
-  for (const [kind, color] of Object.entries(KIND_COLOR)){
+  for (const kind of FOCUS_KINDS){
     const s = document.createElement('span');
-    s.innerHTML = `<i class="dot" style="--c:${color}"></i>${kind}`;
+    s.innerHTML = `<i class="dot" style="--c:${KIND_COLOR[kind]}"></i>${kind}`;
     key.appendChild(s);
   }
 }
@@ -533,16 +566,18 @@ function yScale(vals, extra){
   return {lo: lo - pad, hi: hi + pad};
 }
 
+function feetOf(p){ return p.only ? [p.only] : FEET; }
+
 function panelScale(p, vis){
   const vals = [];
   let clipped = 0;
-  for (const f of FEET) for (const s of vis[f]){
+  for (const f of feetOf(p)) for (const s of vis[f]){
     const v = p.y(s);
     if (v == null || !Number.isFinite(v)) continue;
-    if (p.id === 'dist' && v > 400){ clipped++; continue; }
+    if (p.laser && v > 400){ clipped++; continue; }
     vals.push(v);
   }
-  if (p.id === 'dist'){
+  if (p.laser){
     const sc = yScale(vals, [0, T.tofMin, 80]);
     sc.lo = 0;
     sc.hi = Math.max(sc.hi, 140);
@@ -576,7 +611,7 @@ function panelScale(p, vis){
 function hlines(p, sc){
   const lines = [];
   const add = (y, color, dash, label) => { if (y >= sc.lo && y <= sc.hi) lines.push({y, color, dash, label}); };
-  if (p.id === 'dist') add(T.tofMin, '#f5554a', [5, 3], T.tofMin + ' mm ignore');
+  if (p.laser) add(T.tofMin, '#f5554a', [5, 3], T.tofMin + ' mm ignore');
   if (p.id === 'impact'){
     add(T.stepG, '#e9ebf1', [5, 3], T.stepG + ' step');
     add(T.resetG, '#8d95a8', [2, 3], T.resetG + ' reset');
@@ -668,9 +703,23 @@ function drawPanel(p){
     ctx.fillText(ln.label, PAD.l + 4, y - 3);
   }
 
-  for (const foot of FEET){
+  for (const foot of feetOf(p)){
     const samples = vis[foot];
     if (!samples.length) continue;
+    if (p.laser){
+      ctx.fillStyle = COLORS[foot] + '33';
+      let x0 = null;
+      for (let i = 0; i < samples.length; i++){
+        const s = samples[i];
+        const x = xOf(s.t, w);
+        if (s.clear){ if (x0 == null) x0 = x; }
+        else if (x0 != null){
+          ctx.fillRect(x0, PAD.t, Math.max(1, x - x0), h - PAD.t - PAD.b);
+          x0 = null;
+        }
+      }
+      if (x0 != null) ctx.fillRect(x0, PAD.t, Math.max(1, w - PAD.r - x0), h - PAD.t - PAD.b);
+    }
     ctx.lineWidth = 1.4;
     ctx.strokeStyle = COLORS[foot];
     ctx.setLineDash([]);
@@ -690,13 +739,30 @@ function drawPanel(p){
         px = x; py = y;
       }
       ctx.stroke();
+      if (p.shoe){
+        ctx.globalAlpha = 0.35;
+        ctx.setLineDash([4, 3]);
+        ctx.beginPath();
+        let px = null, py = null, started = false;
+        for (const s of samples){
+          const v = p.shoe(s);
+          if (v == null || !Number.isFinite(v)){ started = false; continue; }
+          const x = xOf(s.t, w), y = yOf(v);
+          if (!started){ ctx.moveTo(x, y); started = true; }
+          else { ctx.lineTo(x, py); ctx.lineTo(x, y); }
+          px = x; py = y;
+        }
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.globalAlpha = 1;
+      }
     } else {
       let seg = [];
       const flush = () => { drawPath(ctx, seg); seg = []; };
       for (const pt of pts){ if (pt[0] == null) flush(); else seg.push(pt); }
       flush();
     }
-    if (p.floor){
+    if (p.laser){
       ctx.strokeStyle = COLORS[foot];
       ctx.globalAlpha = 0.45;
       ctx.lineWidth = 1;
@@ -722,6 +788,7 @@ function drawPanel(p){
   for (const e of events){
     if (e.t < view.t0 || e.t > view.t1) continue;
     if (!p.kinds.includes(e.kind)) continue;
+    if (p.only && e.foot !== p.only) continue;
     if (p.tiltSide && !e.detail.startsWith('side')) continue;
     const sample = nearest(e.foot, e.t);
     let yv = sample ? p.y(sample) : null;
@@ -748,17 +815,17 @@ function drawPanel(p){
   }
 
   const key = $('key-' + p.id);
-  if (p.id === 'dist'){
+  if (p.laser){
     const note = sc.clipped ? sc.clipped + ' readings in this window are above the top of the scale.' : 'Spikes above 400 mm are cut off so the floor stays readable.';
-    key.textContent = 'Red dashed line: ignore under ' + T.tofMin + ' mm. Thin line: learned floor. Dashed line in the shoe color: off the floor, ' + T.tofClear + ' mm above that floor. ' + note;
+    key.textContent = 'Shade = off the floor. Thin line = learned floor. Dashed line = floor + ' + T.tofClear + ' mm (the step line). Purple dots = takeoff. Green = landing. White = step. Red = run. ' + note;
   } else if (p.id === 'impact'){
-    key.textContent = 'Lines, when they fit without stacking: step, reset, stomp, tap, kick, freefall, and land. A dot is the moment that action would fire.';
+    key.textContent = 'Impact is not how a step is counted. Open this only to compare hits with laser landings.';
   } else if (p.id === 'gyro'){
-    key.textContent = 'Solid line is the gyro. Faint dashed line is the yaw rate, which is what a spin adds up.';
+    key.textContent = 'Solid line is the gyro. Faint dashed line is the yaw rate.';
   } else if (p.id === 'steps'){
-    key.textContent = 'The line is the step count the shoe sent. Dots are steps these thresholds would count.';
+    key.textContent = 'Solid line: steps counted from these laser landings. Faint dashed line: the step count the shoe sent. Dots are those landings.';
   } else if (p.id === 'gap'){
-    key.textContent = 'The line is the gap the shoe stored. A blank is a gap of 0, which means none stored yet. Dots use the gap these thresholds measured.';
+    key.textContent = 'Solid line: gap between counted laser landings. Faint dashed line: the gap the shoe stored. Red line is the run cutoff.';
   } else key.textContent = '';
 }
 
@@ -825,7 +892,8 @@ function draw(){
 
 function renderList(){
   const body = $('actionBody');
-  const shown = events.filter(e => e.t >= view.t0 && e.t <= view.t1);
+  const all = $('showAll') && $('showAll').checked;
+  const shown = events.filter(e => e.t >= view.t0 && e.t <= view.t1 && (all || FOCUS_KINDS.includes(e.kind)));
   $('actionCount').textContent = shown.length ? shown.length + (shown.length === 1 ? ' action' : ' actions') : '';
   if (!rows.length){ body.innerHTML = '<tr><td class="empty" colspan="4">No log loaded.</td></tr>'; return; }
   if (!shown.length){ body.innerHTML = '<tr><td class="empty" colspan="4">Nothing in this window. Zoom out, or lower a threshold.</td></tr>'; return; }
@@ -948,7 +1016,7 @@ function showReadout(t){
   for (const f of FEET){
     const s = nearest(f, t);
     if (!s || Math.abs(s.t - t) > 150) continue;
-    bits.push(NAMES[f] + ' ' + Math.round(s.dist) + ' mm, ' + s.g.toFixed(2) + ' g, pitch ' + s.pitch + '°, gyro ' + Math.round(s.gyro));
+    bits.push(NAMES[f] + ' ' + Math.round(s.dist) + ' mm' + (s.clear ? ' up' : '') + ', ' + s.detSteps + ' steps' + (s.floor != null ? ', floor ' + Math.round(s.floor) + ' mm' : ''));
   }
   $('readout').textContent = bits.join(' · ');
 }
@@ -976,6 +1044,7 @@ $('resetZoom').addEventListener('click', () => {
   renderList();
 });
 $('brushBtn').addEventListener('click', () => setBrush(!brush));
+$('showAll').addEventListener('change', renderList);
 $('file').addEventListener('change', () => {
   const file = $('file').files[0];
   if (!file) return;
