@@ -28,7 +28,9 @@ public:
     int16_t v[7];
     Wire.beginTransmission(MPU_ADDR);
     Wire.write(0x3B);
-    if (Wire.endTransmission(false) != 0) { ok = false; return false; }
+    // A full stop, then a new read. A repeated start is unreliable on the
+    // ESP32-C3: the gyro still answers at startup, then the live samples stay at 0.
+    if (Wire.endTransmission(true) != 0) { ok = false; return false; }
     if (Wire.requestFrom((uint8_t)MPU_ADDR, (uint8_t)14) != 14) { ok = false; return false; }
     for (int i = 0; i < 7; i++) {
       uint8_t hi = Wire.read(), lo = Wire.read();
