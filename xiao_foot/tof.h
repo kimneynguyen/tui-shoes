@@ -62,18 +62,21 @@ public:
     if (!ok) { valid = false; return; }
     // GPIO__TIO_HV_STATUS bit 0 is low when a measurement is ready.
     if (readReg(0x0031) & 0x01) {
-      if (lastStatus != 0) { ok = false; valid = false; return; }
+      if (lastStatus != 0) { softFail(); return; }
+      misses = 0;
       if (lastGoodMs && now - lastGoodMs > 300) valid = false;
       return;
     }
-    if (lastStatus != 0) { ok = false; valid = false; return; }
+    if (lastStatus != 0) { softFail(); return; }
     readResult();
+    if (lastStatus != 0) { softFail(); return; }
+    misses = 0;
     if (rangeValid) { mm = rangeMm; valid = true; lastGoodMs = now; }
     else { valid = false; mm = 0; lastGoodMs = now; }
   }
 
 private:
-  uint8_t xshut = 0, addr = 0x29, lastStatus = 0;
+  uint8_t xshut = 0, addr = 0x29, lastStatus = 0, misses = 0;
   uint8_t savedVhvInit = 0, savedVhvTimeout = 0;
   uint16_t fastOsc = 0, oscCal = 0;
   uint16_t rangeMm = 0;
@@ -86,6 +89,15 @@ private:
 
   static const uint32_t TimingGuard = 4528;
   static const uint16_t TargetRate = 0x0A00;
+
+  // A few missed reads are a bus glitch. Only give up after they pile up,
+  // so one bad sample does not take the distance sensor offline.
+  void softFail() {
+    if (++misses < 25) return;
+    ok = false;
+    valid = false;
+    misses = 0;
+  }
 
   bool waitBoot() {
     uint32_t start = millis();

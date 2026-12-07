@@ -308,7 +308,9 @@ void readSensors(uint32_t now, float dt) {
   steps.beginSample();
 
 #if USE_IMU
+  static uint8_t imuMiss = 0;
   if (imu.ok && imu.read()) {
+    imuMiss = 0;
     gravity.update(imu.ax, imu.ay, imu.az);
     yawDps = gravity.yawRate(imu.gx, imu.gy, imu.gz);
     spin.update(now, yawDps, dt);
@@ -318,6 +320,8 @@ void readSensors(uint32_t now, float dt) {
     peakG = fmaxf(peakG, imu.accelG());
     air.update(now, imu.accelG());
     events.update(now, motion.state, steps, pose, gravity, imu.ax, imu.ay, imu.az, imu.gyroDps(), yawDps);
+  } else if (imu.ok) {
+    if (++imuMiss >= 25) { imu.ok = false; imuMiss = 0; }   // ~250 ms of misses, then it counts as unplugged
   } else if (now - lastImuRetry > 2000) {
     lastImuRetry = now;          // unplugged? keep trying
     if (imu.begin()) Serial.println(F("# gyro found again"));
@@ -352,8 +356,8 @@ void fillPacket(uint32_t now) {
   pkt.pitch   = (int8_t)constrain(pose.pitch, -127.0f, 127.0f);
   pkt.roll    = (int8_t)constrain(pose.roll, -127.0f, 127.0f);
   pkt.peakG   = (uint8_t)constrain(peakG * 16, 0.0f, 255.0f);
-  pkt.gyro    = (uint8_t)constrain(imu.gyroDps() / 8, 0.0f, 255.0f);
-  pkt.yaw8    = (int8_t)constrain(yawDps / YAW_PER_UNIT, -127.0f, 127.0f);
+  pkt.gyro    = imu.ok ? (uint8_t)constrain(imu.gyroDps() / 8, 0.0f, 255.0f) : 0;
+  pkt.yaw8    = imu.ok ? (int8_t)constrain(yawDps / YAW_PER_UNIT, -127.0f, 127.0f) : 0;
   pkt.flip    = (uint8_t)constrain(pose.flip, 0.0f, 180.0f);
   pkt.event   = events.last;
   pkt.events  = events.count;

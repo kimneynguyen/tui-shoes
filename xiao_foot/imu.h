@@ -30,8 +30,10 @@ public:
     Wire.write(0x3B);
     // A full stop, then a new read. A repeated start is unreliable on the
     // ESP32-C3: the gyro still answers at startup, then the live samples stay at 0.
-    if (Wire.endTransmission(true) != 0) { ok = false; return false; }
-    if (Wire.requestFrom((uint8_t)MPU_ADDR, (uint8_t)14) != 14) { ok = false; return false; }
+    // Leave ok set on a missed sample. One bad read on a shared bus used to
+    // mark the gyro dead until the next retry, and the page froze on the last tilt.
+    if (Wire.endTransmission(true) != 0) return false;
+    if (Wire.requestFrom((uint8_t)MPU_ADDR, (uint8_t)14) != 14) return false;
     for (int i = 0; i < 7; i++) {
       uint8_t hi = Wire.read(), lo = Wire.read();
       v[i] = (int16_t)((hi << 8) | lo);
