@@ -84,10 +84,32 @@ BLECharacteristic *dataChar = nullptr;
 volatile bool connected = false;
 uint32_t notifications = 0;
 
+BLEServer *bleServer = nullptr;
+
+// The laptop has subscribed. The local copy of the notify switch starts off, and
+// after a reset (opening the Serial Monitor does that) it can stay off even
+// though the laptop turned notifications on. notify() then drops every packet
+// while USB keeps printing, so the page freezes on the last sample.
+void allowNotify() {
+  if (!dataChar) return;
+  BLE2902 *cccd = (BLE2902 *)dataChar->getDescriptorByUUID((uint16_t)0x2902);
+  if (cccd) cccd->setNotifications(true);
+}
+
 class ServerCB : public BLEServerCallbacks {
-  void onConnect(BLEServer *s) override { connected = true; }
+  void noteConnect() { connected = true; allowNotify(); }
+  void onConnect(BLEServer *s) override { noteConnect(); }
+#if defined(CONFIG_BLUEDROID_ENABLED)
+  void onConnect(BLEServer *s, esp_ble_gatts_cb_param_t *param) override { noteConnect(); }
+#endif
+#if defined(CONFIG_NIMBLE_ENABLED)
+  void onConnect(BLEServer *s, ble_gap_conn_desc *desc) override { noteConnect(); }
+#endif
   void onDisconnect(BLEServer *s) override {
-    connected = false;
+    // Bluedroid still counts the client that is leaving. NimBLE has already
+    // dropped it. Either way, one leftover client means we are still linked.
+    uint32_t n = s ? s->getConnectedCount() : 0;
+    connected = n > 1;
     BLEDevice::startAdvertising();   // let the laptop reconnect
   }
 };
@@ -102,8 +124,9 @@ void startBluetooth() {
   BLEDevice::init(bleName().c_str());
   // 23 bytes fit easily once Chrome agrees a larger MTU than the default 20.
   BLEDevice::setMTU(64);
-  BLEServer *server = BLEDevice::createServer();
-  server->setCallbacks(new ServerCB());
+  bleServer = BLEDevice::createServer();
+  bleServer->setCallbacks(new ServerCB());
+  BLEServer *server = bleServer;
   BLEService *svc = server->createService(SERVICE_UUID);
   dataChar = svc->createCharacteristic(DATA_UUID,
                BLECharacteristic::PROPERTY_READ | BLECharacteristic::PROPERTY_NOTIFY);
@@ -144,21 +167,23 @@ int txPowerDbm() {
   return lvl == ESP_PWR_LVL_P20 ? 20 : (lvl - ESP_PWR_LVL_N0) * 3;
 }
 
-// If advertising ever stops while nobody is connected, start it again. Every
-// 30 s without a connection it's also restarted from scratch, in case the radio
-// says it's advertising but nothing goes out.
+bool linkUp() {
+  if (bleServer && bleServer->getConnectedCount() > 0) { connected = true; return true; }
+  return connected;
+}
+
+// If advertising stops while nobody is connected, start it again.
+// Do not stop and restart on a timer: that used to run whenever `connected`
+// was false, including after the Serial Monitor reset the shoe, and it cut
+// a live laptop off the notifications. The page then sat on the last sample.
 void keepAdvertising(uint32_t now) {
-  static uint32_t lastCheck = 0, lastRefresh = 0;
+  static uint32_t lastCheck = 0;
   if (now - lastCheck < 2000) return;
   lastCheck = now;
-  if (connected) { lastRefresh = now; return; }
+  if (linkUp()) { connected = true; return; }
   if (!advertising()) {
     BLEDevice::startAdvertising();
     Serial.println(F("# bluetooth: advertising had stopped, restarted it"));
-  } else if (now - lastRefresh > 30000) {
-    lastRefresh = now;
-    BLEDevice::getAdvertising()->stop();
-    BLEDevice::startAdvertising();
   }
 }
 
@@ -177,7 +202,11 @@ const char *resetReason() {
 }
 
 void sendBluetooth() {
-  if (!connected) return;
+  // Serial keys (including 7) do not gate this. A missed onConnect used to
+  // leave `connected` false, so USB kept printing new numbers and Bluetooth
+  // sent nothing. The page then sat on the last sample.
+  if (!linkUp()) return;
+  allowNotify();
   dataChar->setValue((uint8_t *)&pkt, sizeof(pkt));
   dataChar->notify();
   notifications++;
@@ -188,6 +217,7 @@ void printHelp() {
   Serial.println(F("# ---- Sound Effect Shoes: debug keys (type, then Enter) ----"));
   Serial.println(F("# 0 app line | 1 distance | 2 gyro | 3 steps | 4 spin | 5 state | 6 Bluetooth | 7 movements"));
   Serial.println(F("# c re-measure gyro offset and flat (shoe flat and still) | q quiet | h help"));
+  Serial.println(F("# Opening the Serial Monitor resets this shoe and drops Bluetooth. Close it before trusting the web page."));
 #if DEMO_MODE
   Serial.println(F("# DEMO MODE: sensors not read, made-up movement (DEMO_MODE in config.h)"));
 #endif
