@@ -1,0 +1,557 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Step counter</title>
+<link rel="icon" href="data:,">
+<style>
+:root{--bg:#0e1014;--panel:#171a21;--line:#2a2f3a;--text:#e9ebf1;--mute:#8d95a8;--L:#3fd0c0;--R:#f5a54a;--accent:#a58bff;--ok:#4cc38a;--bad:#f5554a}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:14px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+header{display:flex;flex-wrap:wrap;gap:10px;align-items:center;padding:14px 20px;border-bottom:1px solid var(--line)}
+h1{font-size:18px;margin:0 8px 0 0}
+a{color:var(--accent);font-size:13px}
+button,input[type=number]{background:#252a35;color:var(--text);border:1px solid var(--line);border-radius:8px;padding:7px 12px;font:inherit}
+button{cursor:pointer}
+button:hover{border-color:var(--accent)}
+button.L{border-color:var(--L)} button.R{border-color:var(--R)}
+button.primary{background:var(--accent);border-color:var(--accent);color:#14111f;font-weight:650}
+input[type=number]{width:84px;padding:4px 8px;font-variant-numeric:tabular-nums}
+.file{position:relative;overflow:hidden;display:inline-block}
+.file input{position:absolute;inset:0;opacity:0;cursor:pointer}
+.status{color:var(--mute);font-size:13px;margin-left:auto}
+main{display:grid;grid-template-columns:1fr 1fr;gap:14px;padding:14px 20px 40px;max-width:1320px;margin:0 auto}
+@media(max-width:900px){main{grid-template-columns:1fr}.status{margin-left:0;width:100%}}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px 16px}
+.full{grid-column:1/-1}
+h2{margin:0 0 8px;font-size:15px;display:flex;align-items:center;gap:8px}
+.help{color:var(--mute);font-size:13px;margin:6px 0 0}
+.shoe .big{font-size:56px;font-weight:750;font-variant-numeric:tabular-nums;line-height:1}
+.shoe .big small{font-size:14px;color:var(--mute);font-weight:500;margin-left:8px}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:3px 14px;font-size:13px;margin-top:10px}
+.kv span{color:var(--mute)}
+.kv b{font-weight:600;font-variant-numeric:tabular-nums}
+.warn{color:var(--bad);font-size:13px;margin-top:8px;min-height:18px}
+.dot{width:9px;height:9px;border-radius:50%;background:#4a4f5c;display:inline-block}
+.dot.live{background:var(--ok);box-shadow:0 0 8px var(--ok)}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+#calText{font-size:15px;font-weight:600;margin-top:8px}
+canvas{width:100%;display:block;background:#0a0c10;border-radius:8px;margin-top:8px}
+#gyroCv{height:220px} #laserCv{height:150px}
+.legend{display:flex;flex-wrap:wrap;gap:14px;color:var(--mute);font-size:12px;margin-top:6px}
+.fields{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:10px 18px}
+.field{display:grid;grid-template-columns:1fr auto;gap:2px 8px;align-items:center}
+.field span{grid-column:1/-1;color:var(--mute);font-size:12px}
+.field b{font-weight:600;font-size:13px}
+table{width:100%;border-collapse:collapse;font-size:13px;font-variant-numeric:tabular-nums}
+th,td{text-align:left;padding:4px 8px;border-bottom:1px solid var(--line)}
+th{color:var(--mute);font-weight:600;position:sticky;top:0;background:var(--panel)}
+.scroll{max-height:320px;overflow:auto;border:1px solid var(--line);border-radius:8px}
+td.L{color:var(--L)} td.R{color:var(--R)}
+.drop{outline:2px dashed var(--ok);outline-offset:-6px}
+</style>
+</head>
+<body>
+<header>
+  <h1>Step counter</h1>
+  <a href="../sampler/">Sampler</a>
+  <button class="L" id="bleL">Connect Left shoe</button>
+  <button class="R" id="bleR">Connect Right shoe</button>
+  <label class="file"><button type="button">Open a log…</button><input id="file" type="file" accept=".txt,text/plain"></label>
+  <button type="button" data-log="logs/vinay-walk-1.txt">Vinay walk 1</button>
+  <button type="button" data-log="logs/vinay-walk-2.txt">Vinay walk 2</button>
+  <button type="button" data-log="logs/kimney-walk.txt">Kimney walk</button>
+  <button type="button" data-log="logs/side-steps.txt">Side steps</button>
+  <div class="status" id="status">Connect both shoes, or open a log to replay it.</div>
+</header>
+<main>
+  <section class="panel full">
+    <h2>How a step is counted</h2>
+    <p class="help" style="margin:0">Each shoe counts its own steps from the gyro board. A <b>walking step</b> is one swing over that shoe's swing line, followed by a landing of at least 1.3 g. A <b>small step</b>, like a side step, is a short move that lands at 1.3 g or more and then stays still. The swing line is learned per shoe: 40% of that shoe's usual swing, never under 120 °/s. The laser is not used to count, because its height changes with the wearer, the floor, and the clip.</p>
+  </section>
+
+  <section class="panel shoe" id="cardL">
+    <h2><span class="dot" id="liveL"></span><span style="color:var(--L)">Left</span></h2>
+    <div class="big"><span id="countL">0</span><small>steps</small></div>
+    <div class="kv">
+      <span>Walking / small</span><b id="kindsL">0 / 0</b>
+      <span>Shoe's own count (laser)</span><b id="shoeL">-</b>
+      <span>Swing line</span><b id="lineL">-</b>
+      <span>Usual swing</span><b id="peakL">-</b>
+      <span>Usual landing</span><b id="hitL">-</b>
+      <span>Laser floor / lift</span><b id="laserL">-</b>
+    </div>
+    <div class="warn" id="warnL"></div>
+  </section>
+  <section class="panel shoe" id="cardR">
+    <h2><span class="dot" id="liveR"></span><span style="color:var(--R)">Right</span></h2>
+    <div class="big"><span id="countR">0</span><small>steps</small></div>
+    <div class="kv">
+      <span>Walking / small</span><b id="kindsR">0 / 0</b>
+      <span>Shoe's own count (laser)</span><b id="shoeR">-</b>
+      <span>Swing line</span><b id="lineR">-</b>
+      <span>Usual swing</span><b id="peakR">-</b>
+      <span>Usual landing</span><b id="hitR">-</b>
+      <span>Laser floor / lift</span><b id="laserR">-</b>
+    </div>
+    <div class="warn" id="warnR"></div>
+  </section>
+
+  <section class="panel full">
+    <h2>Calibrate for a new wearer</h2>
+    <div class="row">
+      <button class="primary" id="calBtn">Calibrate: stand 3 s, then walk 10 steps</button>
+      <button id="resetBtn">Reset counts</button>
+    </div>
+    <div id="calText">Not calibrated. Using the lines learned from Vinay's walks until each shoe has seen 3 swings.</div>
+    <p class="help">Connect both shoes first. Calibration learns each shoe's still noise, then its usual swing from the next 10 steps. The lines keep following the last 10 swings after that.</p>
+  </section>
+
+  <section class="panel full">
+    <h2>Gyro and steps <span class="help" id="graphRange" style="margin:0 0 0 auto"></span></h2>
+    <canvas id="gyroCv"></canvas>
+    <div class="legend"><span>Solid: gyro °/s. Dashed: that shoe's swing line. ▼ walking step. ▽ small step. Left row on top, right underneath.</span></div>
+    <canvas id="laserCv"></canvas>
+    <div class="legend"><span>Laser distance in mm (spikes cut at 200). Dashed: that shoe's floor. Red: 40 mm, the sensor's minimum range. Shown only to check the clip, not used to count.</span></div>
+  </section>
+
+  <section class="panel full">
+    <h2>Thresholds</h2>
+    <p class="help" style="margin:0 0 10px">Defaults come from Vinay's two walks across a concrete room. A change applies right away, and a loaded log is counted again.</p>
+    <div class="fields" id="fields"></div>
+    <div class="row" style="margin-top:12px"><button id="resetT">Back to Vinay's values</button></div>
+  </section>
+
+  <section class="panel full">
+    <h2>Steps <span class="help" id="stepTotal" style="margin:0"></span></h2>
+    <div class="scroll"><table><thead><tr><th>Time</th><th>Shoe</th><th>Kind</th><th>Why</th></tr></thead><tbody id="stepBody"></tbody></table></div>
+  </section>
+</main>
+<script src="stepcounter.js"></script>
+<script>
+const { StepCounter, DEFAULTS, parseLog, median } = window.Steps;
+const SERVICE_UUID = '7b1e0001-5d2c-4c3b-9a41-50a1c5717e00';
+const DATA_UUID    = '7b1e0002-5d2c-4c3b-9a41-50a1c5717e00';
+const BLE_NAME = {L:'MusicShoe-L', R:'MusicShoe-R'};
+const COLOR = {L:'#3fd0c0', R:'#f5a54a'};
+const NAME = {L:'Left', R:'Right'};
+const FEET = ['L', 'R'];
+const LIVE_WINDOW = 12000;
+const $ = id => document.getElementById(id);
+
+const FIELDS = [
+  ['swingFrac', 0.05, '', 'swing line share', 'Swing line = this × the shoe\'s usual swing peak.'],
+  ['swingMin', 10, '°/s', 'swing line at least', 'The line never goes under this.'],
+  ['swingMax', 10, '°/s', 'swing line at most', 'The line never goes over this.'],
+  ['startLineL', 10, '°/s', 'left start line', 'Used until the left shoe has seen 3 swings.'],
+  ['startLineR', 10, '°/s', 'right start line', 'Used until the right shoe has seen 3 swings.'],
+  ['heelG', 0.05, 'g', 'landing at least', 'The step has to land this hard.'],
+  ['heelWithinMs', 10, 'ms', 'landing within', 'How long after the swing the landing can come.'],
+  ['mergeMs', 10, 'ms', 'dip inside one swing', 'A dip under the line shorter than this stays inside one swing.'],
+  ['swingCapMs', 10, 'ms', 'longest swing', 'A swing is cut here, so two steps never join into one.'],
+  ['swingMinMs', 10, 'ms', 'shortest swing', 'Shorter than this is a bump.'],
+  ['sameFootMs', 10, 'ms', 'same foot gap', 'The same foot never counts twice inside this.'],
+  ['smallGyro', 5, '°/s', 'small step gyro', 'A small step starts when the gyro passes this...'],
+  ['smallG', 0.05, 'g', 'small step impact', '...or the impact moves this far from 1 g.'],
+  ['settleMs', 10, 'ms', 'still after', 'The foot has to stay still this long after a small step.'],
+  ['smallMinMs', 10, 'ms', 'shortest small step', 'A move shorter than this is a bump.'],
+  ['smallGapMs', 10, 'ms', 'small step gap', 'Two small steps of the same foot at least this far apart.'],
+  ['laserWarnMm', 1, 'mm', 'laser warning under', 'Warn when a shoe\'s floor reads closer than this.']
+];
+
+let T = Object.assign({}, DEFAULTS);
+let mode = 'idle';
+let counters = {};
+let samples = {L:[], R:[]};
+let steps = [];
+let shoeCount = {L:null, R:null};
+let shoeFirst = {L:null, R:null};
+let lastPacket = {L:0, R:0};
+let liveT0 = null;
+let replayText = null, replayName = '';
+let cal = null;
+let drawPending = false;
+
+function buildFields(){
+  const host = $('fields');
+  for (const [key, step, unit, label, meaning] of FIELDS){
+    const el = document.createElement('label');
+    el.className = 'field';
+    el.innerHTML = `<span>${meaning}</span><b>${label}${unit ? ' (' + unit + ')' : ''}</b><input type="number" id="f_${key}" step="${step}" value="${DEFAULTS[key]}">`;
+    host.appendChild(el);
+    el.querySelector('input').addEventListener('input', onThreshold);
+  }
+}
+
+function readT(){
+  const t = Object.assign({}, DEFAULTS);
+  for (const [key] of FIELDS){
+    const v = parseFloat($('f_' + key).value);
+    if (Number.isFinite(v)) t[key] = v;
+  }
+  return t;
+}
+
+function onThreshold(){
+  T = readT();
+  if (mode === 'replay' && replayText) runReplay(replayName, replayText);
+  else { for (const f of FEET) if (counters[f]) Object.assign(counters[f].T, T); render(); }
+}
+
+function newCounters(){
+  steps = [];
+  counters = {};
+  for (const f of FEET) counters[f] = new StepCounter(f, T, s => { steps.push(s); onNewStep(s); });
+}
+
+function onNewStep(){
+  if (cal && cal.phase === 'walk'){
+    const n = steps.filter(s => s.t >= cal.walkFrom).length;
+    if (n >= 10 && FEET.every(f => counters[f].peaks.length >= 3)) finishCal();
+    else $('calText').textContent = `Walk… ${n} of 10 steps.`;
+  }
+  scheduleDraw();
+}
+
+function shoeSteps(rows){
+  let n = 0;
+  for (let i = 1; i < rows.length; i++){
+    const d = rows[i].steps - rows[i - 1].steps;
+    if (d > 0 && d < 10) n++;
+  }
+  return n;
+}
+
+function runReplay(name, text){
+  const rows = parseLog(text);
+  if (!rows.L.length && !rows.R.length) throw new Error('No Bluetooth packets in that file.');
+  mode = 'replay';
+  replayText = text; replayName = name;
+  cal = null;
+  newCounters();
+  for (const f of FEET){
+    for (const s of rows[f]) counters[f].push(s);
+    counters[f].flush();
+  }
+  steps.sort((a, b) => a.t - b.t);
+  samples = rows;
+  shoeCount = {L: shoeSteps(rows.L), R: shoeSteps(rows.R)};
+  const span = Math.max(...FEET.map(f => rows[f].length ? rows[f][rows[f].length - 1].t : 0)) / 1000;
+  setStatus(`${name}: ${rows.L.length + rows.R.length} packets, ${span.toFixed(1)} s. Replayed with the thresholds below.`);
+  $('calText').textContent = 'Replaying a log. Calibration needs connected shoes.';
+  render();
+}
+
+async function loadUrl(url){
+  setStatus('Loading ' + url + '…');
+  const res = await fetch(url);
+  if (!res.ok) throw new Error(`Could not load ${url} (${res.status})`);
+  runReplay(url.split('/').pop(), await res.text());
+}
+
+function loadFile(file){
+  const r = new FileReader();
+  r.onload = () => { try { runReplay(file.name, r.result); } catch (e) { setStatus(e.message); } };
+  r.readAsText(file);
+}
+
+function setStatus(text){ $('status').textContent = text; }
+
+// ---------- live ----------
+function startLive(){
+  if (mode === 'live') return;
+  mode = 'live';
+  replayText = null;
+  liveT0 = performance.now();
+  samples = {L:[], R:[]};
+  shoeFirst = {L:null, R:null};
+  shoeCount = {L:null, R:null};
+  newCounters();
+}
+
+function decode(v){
+  const n = v.byteLength;
+  return {
+    flags: v.getUint8(2),
+    dist: n >= 6 ? v.getUint16(4, true) : 0,
+    steps: n >= 10 ? v.getUint16(8, true) : 0,
+    pitch: n >= 13 ? v.getInt8(12) : 0,
+    g: n >= 15 ? v.getUint8(14) / 16 : 0,
+    gyro: n >= 16 ? v.getUint8(15) * 8 : 0,
+  };
+}
+
+function ingest(foot, d){
+  startLive();
+  const now = performance.now();
+  lastPacket[foot] = now;
+  const s = Object.assign({t: now - liveT0}, d);
+  samples[foot].push(s);
+  while (samples[foot].length && samples[foot][0].t < s.t - LIVE_WINDOW - 2000) samples[foot].shift();
+  if (shoeFirst[foot] === null) shoeFirst[foot] = d.steps;
+  shoeCount[foot] = (d.steps - shoeFirst[foot] + 65536) % 65536;
+  if (cal && cal.phase === 'still') calStill(foot, s);
+  counters[foot].push(s);
+  scheduleDraw();
+}
+
+const bleRun = {}, bleDev = {}, bleKick = {};
+async function connect(id){
+  if (!navigator.bluetooth){ setStatus('Bluetooth needs Chrome or Edge, opened from localhost or https.'); return; }
+  try{
+    setStatus(`Pick "${BLE_NAME[id]}" in the popup.`);
+    const dev = await navigator.bluetooth.requestDevice({filters:[{name:BLE_NAME[id]}, {services:[SERVICE_UUID]}], optionalServices:[SERVICE_UUID]});
+    const foot = /-R$/.test(dev.name || '') ? 'R' : /-L$/.test(dev.name || '') ? 'L' : id;
+    let ch = null, busy = false;
+    const onData = e => {
+      const v = e.target.value;
+      if (!v || v.byteLength < 16) return;
+      const bytes = new Uint8Array(v.buffer, v.byteOffset, v.byteLength).slice();
+      ingest(foot, decode(new DataView(bytes.buffer)));
+    };
+    const run = async () => {
+      if (busy) return;
+      busy = true;
+      try{
+        if (ch) ch.removeEventListener('characteristicvaluechanged', onData);
+        const server = await dev.gatt.connect();
+        const svc = await server.getPrimaryService(SERVICE_UUID);
+        ch = await svc.getCharacteristic(DATA_UUID);
+        ch.addEventListener('characteristicvaluechanged', onData);
+        await ch.startNotifications();
+        setStatus(`${NAME[foot]} shoe connected.`);
+      } finally { busy = false; }
+    };
+    bleRun[foot] = run; bleDev[foot] = dev;
+    dev.addEventListener('gattserverdisconnected', () => {
+      setStatus(`${NAME[foot]} shoe dropped, reconnecting…`);
+      setTimeout(() => run().catch(e => setStatus(`${NAME[foot]} reconnect failed: ${e.message}`)), 1200);
+    });
+    await run();
+  }catch(e){
+    setStatus(e.name === 'NotFoundError' ? 'No shoe picked.' : 'Bluetooth error: ' + e.message);
+  }
+}
+
+setInterval(() => {
+  const now = performance.now();
+  for (const f of FEET){
+    $('live' + f).classList.toggle('live', mode === 'live' && now - lastPacket[f] < 1000);
+    const dev = bleDev[f], run = bleRun[f];
+    if (!dev || !run) continue;
+    const stalled = lastPacket[f] && now - lastPacket[f] > 2500;
+    const down = !(dev.gatt && dev.gatt.connected);
+    if (!stalled && !down) continue;
+    if (now - (bleKick[f] || 0) < 2500) continue;
+    bleKick[f] = now;
+    run().catch(() => {});
+  }
+  if (mode === 'live') scheduleDraw();
+}, 500);
+
+// ---------- calibration ----------
+function startCal(){
+  const now = performance.now();
+  const live = FEET.filter(f => now - lastPacket[f] < 1000);
+  if (mode !== 'live' || !live.length){ $('calText').textContent = 'Connect the shoes first. Calibration needs live data.'; return; }
+  cal = {phase:'still', since:null, buf:{L:[], R:[]}};
+  $('calText').textContent = 'Stand still…';
+}
+
+function calStill(foot, s){
+  if (s.gyro > 60 || Math.abs(s.g - 1) > 0.25){
+    cal.since = null; cal.buf = {L:[], R:[]};
+    $('calText').textContent = 'Moved. Stand still for 3 seconds…';
+    return;
+  }
+  if (cal.since === null) cal.since = s.t;
+  cal.buf[foot].push(s);
+  const left = 3000 - (s.t - cal.since);
+  if (left > 0){ $('calText').textContent = `Stand still… ${(left / 1000).toFixed(1)} s`; return; }
+  for (const f of FEET){
+    const c = counters[f];
+    c.setNoise(cal.buf[f]);
+    c.peaks = []; c.hits = []; c.lifts = [];
+    c.calibrating = true;
+  }
+  cal.phase = 'walk';
+  cal.walkFrom = s.t;
+  $('calText').textContent = 'Now walk 10 steps at your normal pace.';
+}
+
+function finishCal(){
+  const parts = FEET.map(f => {
+    const c = counters[f];
+    c.calibrating = false;
+    return `${NAME[f]}: swing line ${Math.round(c.line())} °/s (usual swing ${Math.round(c.typicalPeak())} °/s)`;
+  });
+  cal = null;
+  $('calText').textContent = 'Calibrated. ' + parts.join('. ') + '.';
+}
+
+// ---------- drawing ----------
+function scheduleDraw(){
+  if (drawPending) return;
+  drawPending = true;
+  requestAnimationFrame(() => { drawPending = false; render(); });
+}
+
+function fit(cv){
+  const r = cv.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
+  const w = Math.max(2, Math.round(r.width * dpr)), h = Math.max(2, Math.round(r.height * dpr));
+  if (cv.width !== w || cv.height !== h){ cv.width = w; cv.height = h; }
+  const ctx = cv.getContext('2d');
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, r.width, r.height);
+  return {ctx, w:r.width, h:r.height};
+}
+
+function timeRange(){
+  if (mode === 'live'){
+    const now = performance.now() - liveT0;
+    return [Math.max(0, now - LIVE_WINDOW), Math.max(LIVE_WINDOW, now)];
+  }
+  const ends = FEET.map(f => samples[f].length ? samples[f][samples[f].length - 1].t : 0);
+  return [0, Math.max(1000, ...ends)];
+}
+
+function axes(ctx, w, h, t0, t1, lo, hi, pad){
+  ctx.strokeStyle = '#2a2f3a'; ctx.fillStyle = '#8d95a8'; ctx.lineWidth = 1;
+  ctx.font = '11px system-ui, sans-serif';
+  ctx.textAlign = 'right';
+  for (let i = 0; i <= 4; i++){
+    const v = lo + (hi - lo) * i / 4;
+    const y = pad.t + (1 - i / 4) * (h - pad.t - pad.b);
+    ctx.beginPath(); ctx.moveTo(pad.l, y); ctx.lineTo(w - pad.r, y); ctx.stroke();
+    ctx.fillText(String(Math.round(v)), pad.l - 6, y + 3);
+  }
+  const span = t1 - t0;
+  const step = span > 40000 ? 10000 : span > 15000 ? 5000 : span > 6000 ? 2000 : 1000;
+  ctx.textAlign = 'center';
+  for (let t = Math.ceil(t0 / step) * step; t <= t1; t += step){
+    const x = pad.l + (t - t0) / span * (w - pad.l - pad.r);
+    ctx.fillText((t / 1000).toFixed(0) + ' s', x, h - 4);
+  }
+}
+
+function drawGyro(){
+  const {ctx, w, h} = fit($('gyroCv'));
+  const [t0, t1] = timeRange();
+  const pad = {l:42, r:10, t:34, b:18};
+  let hi = 600;
+  for (const f of FEET) for (const s of samples[f]) if (s.t >= t0 && s.gyro > hi) hi = s.gyro;
+  hi = Math.ceil(hi / 100) * 100;
+  const X = t => pad.l + (t - t0) / (t1 - t0) * (w - pad.l - pad.r);
+  const Y = v => pad.t + (1 - Math.min(hi, v) / hi) * (h - pad.t - pad.b);
+  axes(ctx, w, h, t0, t1, 0, hi, pad);
+  for (const f of FEET){
+    const c = counters[f];
+    if (c){
+      ctx.save(); ctx.strokeStyle = COLOR[f]; ctx.globalAlpha = .8; ctx.setLineDash([5, 4]);
+      const y = Y(c.line());
+      ctx.beginPath(); ctx.moveTo(pad.l, y); ctx.lineTo(w - pad.r, y); ctx.stroke();
+      ctx.restore();
+    }
+    ctx.strokeStyle = COLOR[f]; ctx.lineWidth = 1.4; ctx.beginPath();
+    let on = false;
+    for (const s of samples[f]){
+      if (s.t < t0) continue;
+      const x = X(s.t), y = Y(s.gyro);
+      if (!on){ ctx.moveTo(x, y); on = true; } else ctx.lineTo(x, y);
+    }
+    ctx.stroke();
+  }
+  for (const s of steps){
+    if (s.t < t0 || s.t > t1) continue;
+    const x = X(s.t), y = s.foot === 'L' ? 10 : 22;
+    ctx.beginPath(); ctx.moveTo(x - 5, y - 4); ctx.lineTo(x + 5, y - 4); ctx.lineTo(x, y + 5); ctx.closePath();
+    if (s.kind === 'walk'){ ctx.fillStyle = COLOR[s.foot]; ctx.fill(); }
+    else { ctx.strokeStyle = COLOR[s.foot]; ctx.lineWidth = 1.4; ctx.stroke(); }
+  }
+  $('graphRange').textContent = mode === 'live' ? 'last 12 s' : mode === 'replay' ? `${replayName}, whole log` : '';
+}
+
+function drawLaser(){
+  const {ctx, w, h} = fit($('laserCv'));
+  const [t0, t1] = timeRange();
+  const pad = {l:42, r:10, t:8, b:18};
+  const hi = 200;
+  const X = t => pad.l + (t - t0) / (t1 - t0) * (w - pad.l - pad.r);
+  const Y = v => pad.t + (1 - Math.min(hi, Math.max(0, v)) / hi) * (h - pad.t - pad.b);
+  axes(ctx, w, h, t0, t1, 0, hi, pad);
+  ctx.save(); ctx.strokeStyle = '#f5554a'; ctx.setLineDash([5, 3]);
+  ctx.beginPath(); ctx.moveTo(pad.l, Y(T.laserWarnMm)); ctx.lineTo(w - pad.r, Y(T.laserWarnMm)); ctx.stroke(); ctx.restore();
+  for (const f of FEET){
+    const c = counters[f], fl = c ? c.floor() : null;
+    if (fl !== null){
+      ctx.save(); ctx.strokeStyle = COLOR[f]; ctx.globalAlpha = .7; ctx.setLineDash([2, 3]);
+      ctx.beginPath(); ctx.moveTo(pad.l, Y(fl)); ctx.lineTo(w - pad.r, Y(fl)); ctx.stroke(); ctx.restore();
+    }
+    ctx.strokeStyle = COLOR[f]; ctx.lineWidth = 1.2; ctx.beginPath();
+    let on = false;
+    for (const s of samples[f]){
+      if (s.t < t0) continue;
+      const x = X(s.t), y = Y(s.dist);
+      if (!on){ ctx.moveTo(x, y); on = true; } else ctx.lineTo(x, y);
+    }
+    ctx.stroke();
+  }
+}
+
+function render(){
+  for (const f of FEET){
+    const c = counters[f];
+    const mine = steps.filter(s => s.foot === f);
+    $('count' + f).textContent = mine.length;
+    $('kinds' + f).textContent = `${mine.filter(s => s.kind === 'walk').length} / ${mine.filter(s => s.kind === 'small').length}`;
+    $('shoe' + f).textContent = shoeCount[f] === null ? '-' : String(shoeCount[f]);
+    if (!c){ continue; }
+    const learned = c.peaks.length >= 3;
+    $('line' + f).textContent = `${Math.round(c.line())} °/s` + (learned ? ` (learned from ${c.peaks.length} swings)` : ' (start line)');
+    $('peak' + f).textContent = c.typicalPeak() ? `${Math.round(c.typicalPeak())} °/s` : '-';
+    $('hit' + f).textContent = c.typicalHit() ? `${c.typicalHit().toFixed(2)} g` : '-';
+    const fl = c.floor(), lift = c.typicalLift();
+    $('laser' + f).textContent = fl === null ? '-' : `${Math.round(fl)} mm` + (lift !== null ? ` / ${Math.round(lift)} mm` : '');
+    $('warn' + f).textContent = fl !== null && fl < T.laserWarnMm ? `The laser reads ${Math.round(fl)} mm to the floor, under its ${T.laserWarnMm} mm minimum. Raise the clip if you need the laser.` : '';
+  }
+  $('stepTotal').textContent = steps.length ? `${steps.length} in total` : '';
+  const list = mode === 'live' ? steps.slice().reverse() : steps;
+  $('stepBody').innerHTML = list.length
+    ? list.slice(0, 400).map(s => `<tr><td>${(s.t / 1000).toFixed(2)} s</td><td class="${s.foot}">${NAME[s.foot]}</td><td>${s.kind === 'walk' ? 'walking' : 'small'}</td><td>${s.why}</td></tr>`).join('')
+    : '<tr><td colspan="4" style="color:var(--mute)">No steps yet.</td></tr>';
+  drawGyro();
+  drawLaser();
+}
+
+// ---------- wiring ----------
+buildFields();
+$('bleL').addEventListener('click', () => connect('L'));
+$('bleR').addEventListener('click', () => connect('R'));
+$('calBtn').addEventListener('click', startCal);
+$('resetBtn').addEventListener('click', () => {
+  if (mode === 'replay' && replayText) return runReplay(replayName, replayText);
+  steps = [];
+  for (const f of FEET){ if (counters[f]){ counters[f].steps = []; } shoeFirst[f] = null; }
+  render();
+});
+$('resetT').addEventListener('click', () => {
+  for (const [key] of FIELDS) $('f_' + key).value = DEFAULTS[key];
+  onThreshold();
+});
+$('file').addEventListener('change', () => { const f = $('file').files[0]; if (f) loadFile(f); });
+document.querySelectorAll('button[data-log]').forEach(b => b.addEventListener('click', () => loadUrl(b.dataset.log).catch(e => setStatus(e.message))));
+document.addEventListener('dragover', e => { e.preventDefault(); document.body.classList.add('drop'); });
+document.addEventListener('dragleave', e => { if (e.target === document.documentElement || e.target === document.body) document.body.classList.remove('drop'); });
+document.addEventListener('drop', e => {
+  e.preventDefault(); document.body.classList.remove('drop');
+  const f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+  if (f) loadFile(f);
+});
+window.addEventListener('resize', scheduleDraw);
+newCounters();
+render();
+window.stepApp = { counts: () => ({L: steps.filter(s => s.foot === 'L').length, R: steps.filter(s => s.foot === 'R').length}), ingest, startCal, state: () => ({mode, cal}) };
+</script>
+</body>
+</html>
