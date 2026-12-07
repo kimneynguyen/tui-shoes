@@ -1,0 +1,1008 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Shoe log investigator</title>
+<link rel="icon" href="data:,">
+<style>
+:root{--bg:#0e1014;--panel:#171a21;--line:#2a2f3a;--text:#e9ebf1;--mute:#8d95a8;--L:#3fd0c0;--R:#f5a54a;--L2:#a58bff;--R2:#f2c94c;--accent:#a58bff;--ok:#4cc38a;--bad:#f5554a}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:14px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+header{display:flex;flex-wrap:wrap;gap:10px;align-items:center;padding:14px 20px;border-bottom:1px solid var(--line)}
+h1{font-size:18px;margin:0 8px 0 0}
+a{color:var(--accent);font-size:13px}
+button,input[type=number],select{background:#252a35;color:var(--text);border:1px solid var(--line);border-radius:8px;padding:7px 12px;font:inherit}
+button{cursor:pointer}
+button:hover,button.on{border-color:var(--accent)}
+button.on{background:#2c2440}
+input[type=number]{width:88px;padding:4px 8px;font-variant-numeric:tabular-nums}
+select{padding:4px 8px}
+.file{position:relative;overflow:hidden}
+.file input{position:absolute;inset:0;opacity:0;cursor:pointer}
+.status{color:var(--mute);font-size:13px;margin-left:auto}
+.wrap{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:14px;padding:14px 20px 28px;max-width:1440px;margin:0 auto;align-items:start}
+@media(max-width:980px){.wrap{grid-template-columns:1fr}.status{margin-left:0;width:100%}}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin:0 0 12px}
+.panel h2,.panel summary{margin:0;font-size:15px;font-weight:650}
+.help{color:var(--mute);font-size:13px;margin:8px 0 0}
+.toolbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:12px}
+.toolbar .range{color:var(--mute);font-variant-numeric:tabular-nums;font-size:13px}
+.drop{border:1px dashed var(--line);border-radius:12px;padding:14px;color:var(--mute);text-align:center;margin-bottom:12px}
+.drop.over{border-color:var(--ok);color:var(--text);background:#13201a}
+details.panel summary{cursor:pointer;display:flex;align-items:center;gap:8px;list-style:none}
+details.panel summary::-webkit-details-marker{display:none}
+details.panel summary:before{content:"▸";color:var(--mute);font-size:12px}
+details[open] summary:before{content:"▾"}
+canvas.plot{width:100%;height:168px;background:#0a0c10;border-radius:8px;display:block;margin-top:8px;touch-action:none;cursor:grab}
+canvas.plot.brush{cursor:crosshair}
+canvas.plot.grabbing{cursor:grabbing}
+canvas.overview{width:100%;height:64px;background:#0a0c10;border-radius:8px;display:block;touch-action:none;cursor:crosshair}
+.key{display:flex;flex-wrap:wrap;gap:10px;color:var(--mute);font-size:12px;margin-top:6px}
+.key i{display:inline-block;width:16px;height:0;border-top:2px solid var(--c);vertical-align:middle;margin-right:4px}
+.key i.dot{width:8px;height:8px;border:0;border-radius:50%;background:var(--c)}
+.readout{font-size:12px;color:var(--mute);font-variant-numeric:tabular-nums;min-height:18px;margin-top:6px}
+#thresh{position:sticky;top:10px;max-height:calc(100vh - 24px);overflow:auto}
+#thresh h3{margin:12px 0 6px;font-size:12px;color:var(--mute);text-transform:uppercase;letter-spacing:.08em}
+.field{display:grid;grid-template-columns:1fr auto;gap:2px 8px;align-items:center;margin:6px 0}
+.field span{grid-column:1/-1;color:var(--mute);font-size:12px}
+.signs{display:flex;gap:10px;align-items:center;margin:6px 0;font-size:13px}
+#actions{max-width:1440px;margin:0 auto;padding:0 20px 40px}
+table{width:100%;border-collapse:collapse;font-size:13px;font-variant-numeric:tabular-nums}
+th,td{text-align:left;padding:4px 8px;border-bottom:1px solid var(--line)}
+th{color:var(--mute);font-weight:600;position:sticky;top:0;background:var(--panel)}
+.scroll{max-height:360px;overflow:auto;border:1px solid var(--line);border-radius:8px}
+td.shoeL{color:var(--L)} td.shoeR{color:var(--R)} td.shoeL2{color:var(--L2)} td.shoeR2{color:var(--R2)}
+.kind{font-weight:650}
+.empty{color:var(--mute);padding:12px}
+</style>
+</head>
+<body>
+<header>
+  <h1>Log investigator</h1>
+  <a href="index.html">Sampler</a>
+  <label class="file"><button type="button">Open a log…</button><input id="file" type="file" accept=".txt,text/plain"></label>
+  <button type="button" id="openWalk" data-log="logs/one-walk.txt">One walk</button>
+  <button type="button" id="open0330" data-log="logs/shoe-log-0330.txt">03:30</button>
+  <button type="button" id="open0335" data-log="logs/shoe-log-0335.txt">03:35</button>
+  <div class="status" id="status">Drop a log anywhere, or open a saved one.</div>
+</header>
+<div class="wrap">
+  <div>
+    <div class="drop" id="drop">Drop a sampler log here. Time starts at the first packet.</div>
+    <div class="toolbar">
+      <button type="button" id="resetZoom">Reset zoom</button>
+      <button type="button" id="brushBtn" title="Drag across any graph to zoom every panel to that span">Brush</button>
+      <span class="range" id="rangeLabel">—</span>
+    </div>
+    <div id="graphs"></div>
+    <section class="panel">
+      <h2>Whole recording</h2>
+      <p class="help">Drag the highlighted span to move it. Drag either edge to resize. Drag outside it to choose a new span. Every panel above follows.</p>
+      <canvas class="overview" id="overview"></canvas>
+    </section>
+    <div class="readout" id="readout"></div>
+  </div>
+  <aside class="panel" id="thresh">
+    <h2>Thresholds</h2>
+    <p class="help">These are the detection values. Edit one and the lines, the marks, and the list update together. Left and right each have a forward sign, because pitch’s direction depends on which way the board faces.</p>
+    <div id="fields"></div>
+    <div class="toolbar" style="margin-top:12px">
+      <button type="button" id="resetT">Reset values</button>
+    </div>
+  </aside>
+</div>
+<section id="actions">
+  <div class="panel">
+    <h2>Actions in this window <span class="help" id="actionCount"></span></h2>
+    <div class="key" id="kindKey"></div>
+    <div class="scroll"><table><thead><tr><th>Time</th><th>Shoe</th><th>Action</th><th>Why</th></tr></thead><tbody id="actionBody"></tbody></table></div>
+  </div>
+</section>
+<script>
+const COLORS = {L:'#3fd0c0', R:'#f5a54a', L2:'#a58bff', R2:'#f2c94c'};
+const NAMES = {L:'Left', R:'Right', L2:'Left 2', R2:'Right 2'};
+const FEET = ['L','R','L2','R2'];
+const KIND_COLOR = {
+  step:'#e9ebf1', run:'#f5554a', stomp:'#ff7ad9', tap:'#f2c94c', kick:'#7eb6ff',
+  freefall:'#9ecbff', land:'#4cc38a', jump:'#c084fc', 'off floor':'#c084fc',
+  landed:'#4cc38a', tilt:'#f5a54a', sky:'#a58bff', spin:'#3fd0c0'
+};
+const FIELDS = [
+  ['Step', 'stepG', 1.6, 0.05, 'g', 'A hit harder than this is a step.'],
+  ['Step', 'resetG', 1.15, 0.05, 'g', 'The hit has to fall back under this before the next step counts.'],
+  ['Step', 'stepMinMs', 250, 10, 'ms', 'Two hits closer than this count as one step.'],
+  ['Step', 'stepMaxMs', 2000, 10, 'ms', 'A pause longer than this starts over. That next step is not a run.'],
+  ['Step', 'runMs', 800, 10, 'ms', 'A step this soon after the previous one is a run.'],
+  ['Stomp', 'stompG', 3.5, 0.1, 'g', 'The peak in the window after the foot presses, above this, is a stomp.'],
+  ['Stomp', 'stompMs', 80, 10, 'ms', 'How long after the press to keep looking for that peak.'],
+  ['Tap', 'tapG', 1.4, 0.1, 'g', 'Impact above this, and still under the stomp line.'],
+  ['Tap', 'tapDps', 120, 10, '°/s', 'Toes moving down at least this fast, from the change in pitch.'],
+  ['Tap', 'tapWithinMs', 120, 10, 'ms', 'The hit has to land within this long of that toes-down swing.'],
+  ['Kick', 'kickG', 2.5, 0.1, 'g', 'Acceleration above this while the foot is up.'],
+  ['Kick', 'kickDps', 700, 10, '°/s', 'The gyro faster than this during that time in the air.'],
+  ['Kick', 'kickAirMs', 120, 10, 'ms', 'The foot has to be off the ground at least this long. One kick each lift.'],
+  ['Freefall and jump', 'fallG', 0.4, 0.05, 'g', 'Total acceleration under this is weightless.'],
+  ['Freefall and jump', 'fallMs', 40, 10, 'ms', 'It has to stay under that for this long. A shorter dip is a bump.'],
+  ['Freefall and jump', 'landG', 1.2, 0.05, 'g', 'A hit over this ends the time in the air.'],
+  ['Freefall and jump', 'settleG', 0.8, 0.05, 'g', 'Back above this, for the settle time below, also ends a soft landing.'],
+  ['Freefall and jump', 'settleMs', 100, 10, 'ms', 'How long it must stay above the settle line to count as a soft landing.'],
+  ['Freefall and jump', 'airMaxMs', 2000, 50, 'ms', 'Weightless longer than this is a dropped shoe, not a jump.'],
+  ['Freefall and jump', 'jumpMs', 160, 10, 'ms', 'Weightless at least this long while the laser says the foot is up.'],
+  ['Laser', 'tofMin', 30, 1, 'mm', 'Closer than this is ignored. It is not a real floor.'],
+  ['Laser', 'tofBand', 40, 1, 'mm', 'Readings within this of the learned floor can update that floor.'],
+  ['Laser', 'tofClear', 80, 1, 'mm', 'This far above the learned floor means the foot is off the floor.'],
+  ['Laser', 'tofClearMs', 40, 10, 'ms', 'Off the floor for less than this is a bump, not air time.'],
+  ['Tilt and sky', 'tiltDeg', 20, 1, '°', 'Pitch or roll past this is a tilt.'],
+  ['Tilt and sky', 'tiltExit', 12, 1, '°', 'It has to come back under this to count as flat again.'],
+  ['Tilt and sky', 'skyPitch', 60, 1, '°', 'Toes up more than this, after the forward sign, is sky.'],
+  ['Tilt and sky', 'skyFlip', 120, 1, '°', 'Turned over more than this is also sky. The extra number after lift time is that angle.'],
+  ['Tilt and sky', 'poseMs', 250, 10, 'ms', 'A new pose has to last this long before it counts.'],
+  ['Spin', 'spinDps', 120, 10, '°/s', 'Yaw faster than this counts toward a spin.'],
+  ['Spin', 'spinDeg', 330, 10, '°', 'A spin is this many degrees in one direction.'],
+  ['Spin', 'spinWindowMs', 3000, 50, 'ms', 'The whole turn has to finish within this time.'],
+  ['Spin', 'spinGapMs', 400, 10, 'ms', 'Slowing for longer than this cancels the turn.']
+];
+
+const $ = id => document.getElementById(id);
+let rows = [];
+let byFoot = {};
+let events = [];
+let view = {t0:0, t1:1};
+let full = {t0:0, t1:1};
+let cursor = null;
+let drag = null;
+let brush = false;
+let T = {};
+
+function defaults(){
+  const t = {};
+  for (const f of FIELDS) t[f[1]] = f[2];
+  t.sign = {L:1, R:1, L2:1, R2:1};
+  return t;
+}
+
+function buildFields(){
+  const host = $('fields');
+  let group = '';
+  for (const [g, key, val, step, unit, meaning] of FIELDS){
+    if (g !== group){
+      group = g;
+      const h = document.createElement('h3');
+      h.textContent = g;
+      host.appendChild(h);
+      if (g === 'Tilt and sky'){
+        const signs = document.createElement('div');
+        signs.className = 'signs';
+        signs.innerHTML = 'Forward sign <label>Left <select id="signL"><option value="1">+1</option><option value="-1">−1</option></select></label> <label>Right <select id="signR"><option value="1">+1</option><option value="-1">−1</option></select></label>';
+        host.appendChild(signs);
+      }
+    }
+    const lab = document.createElement('label');
+    lab.className = 'field';
+    lab.innerHTML = `<span>${meaning}</span><b>${keyLabel(key)} (${unit})</b><input id="${key}" type="number" step="${step}" value="${val}">`;
+    host.appendChild(lab);
+  }
+}
+function wireThresholds(){
+  $('fields').querySelectorAll('input,select').forEach(el => el.addEventListener('input', onThreshold));
+}
+
+function keyLabel(key){
+  const names = {
+    stepG:'step', resetG:'reset', stepMinMs:'minimum gap', stepMaxMs:'maximum gap', runMs:'run if gap at or under',
+    stompG:'stomp', stompMs:'window', tapG:'tap', tapDps:'toes down', tapWithinMs:'within',
+    kickG:'kick', kickDps:'gyro', kickAirMs:'air at least', fallG:'freefall under', fallMs:'for',
+    landG:'land above', settleG:'soft land above', settleMs:'soft land for', airMaxMs:'ignore after',
+    jumpMs:'jump freefall', tofMin:'ignore under', tofBand:'floor band', tofClear:'off floor above the floor',
+    tofClearMs:'off floor for', tiltDeg:'tilt', tiltExit:'flat again under', skyPitch:'sky pitch',
+    skyFlip:'sky flip', poseMs:'pose hold', spinDps:'spin rate', spinDeg:'spin angle',
+    spinWindowMs:'inside', spinGapMs:'cancel after'
+  };
+  return names[key] || key;
+}
+
+function readT(){
+  const t = defaults();
+  for (const f of FIELDS){
+    const v = parseFloat($(f[1]).value);
+    if (Number.isFinite(v)) t[f[1]] = v;
+  }
+  const sL = +$('signL').value, sR = +$('signR').value;
+  t.sign = {L: sL === -1 ? -1 : 1, R: sR === -1 ? -1 : 1, L2: sL === -1 ? -1 : 1, R2: sR === -1 ? -1 : 1};
+  return t;
+}
+
+function onThreshold(){
+  T = readT();
+  recompute();
+  draw();
+  renderList();
+}
+
+function parseLog(text){
+  const out = [];
+  for (const line of text.split(/\n/)){
+    const p = line.trim().split(/\s+/);
+    if (p.length < 4 || p[2] !== 'BT') continue;
+    const foot = p[1];
+    if (!COLORS[foot]) continue;
+    const c = p.slice(3).join(' ').split(',');
+    const n = (c[0] === 'L' || c[0] === 'R' || c[0] === 'L2' || c[0] === 'R2') ? c.slice(1) : c;
+    if (n.length < 18) continue;
+    const num = n.map(Number);
+    if (num.slice(0, 18).some(v => !Number.isFinite(v))) continue;
+    out.push({
+      t: parseFloat(p[0]) * 1000, foot,
+      state:num[0], spins:num[1], spinPct:num[2], steps:num[3], stepMs:num[4],
+      pitch:num[5], roll:num[6], g:num[7] / 16, yaw:num[8], gyro:num[9] * 8,
+      flags:num[10], event:num[11], events:num[12], pose:num[13], air10:num[14],
+      move:num[15], dist:num[16], lift:num[17], flip: Number.isFinite(num[18]) ? num[18] : 0,
+      floor:null, clear:false
+    });
+  }
+  if (!out.length) throw new Error('No Bluetooth packets in that file.');
+  const t0 = out[0].t;
+  for (const s of out) s.t -= t0;
+  return out;
+}
+
+function group(list){
+  const m = {L:[], R:[], L2:[], R2:[]};
+  for (const s of list) m[s.foot].push(s);
+  return m;
+}
+
+function detectFoot(samples, sign){
+  const ev = [];
+  const fire = (s, kind, detail) => ev.push({t:s.t, foot:s.foot, kind, detail});
+  let floor = 0, known = false, clear = false, upSince = null, sinceMs = null;
+  let airborne = false, lowSince = null, normalSince = null, airSince = null, blocked = false;
+  let freeSince = null, jumpFired = false;
+  let down = false, lastStep = null, upSinceAccel = null;
+  const recent = [1, 1, 1];
+  let ri = 0, stompUntil = null, stompPeak = 0;
+  let prevPitch = null, prevT = null, toesDown = null, toesRate = 0, tapHigh = false;
+  let kickDone = false, airGyro = 0, airG = 0;
+  let pose = 'flat', pending = 'flat', pendingSince = 0;
+  let turning = false, angle = 0, startMs = 0, lastFast = 0;
+
+  for (const s of samples){
+    const now = s.t, g = s.g;
+    const dt = prevT == null ? 0.04 : Math.max(0.001, (now - prevT) / 1000);
+    const sp = s.pitch * sign;
+    const pitchRate = prevPitch == null ? 0 : (sp - prevPitch) / dt;
+
+    const tofOk = (s.flags & 0x20) !== 0;
+    let laserLanded = false;
+    if (tofOk && s.dist >= T.tofMin){
+      const dist = s.dist;
+      const near = known && dist <= floor + T.tofBand;
+      if (!known || dist + 20 < floor){ floor = dist; known = true; }
+      else if (near && !clear) floor = (floor * 7 + dist) / 8;
+      const up = known && dist > floor + T.tofClear;
+      if (!clear){
+        if (up){
+          if (upSince == null) upSince = now;
+          if (now - upSince >= T.tofClearMs){
+            clear = true; sinceMs = upSince;
+            fire(s, 'off floor', Math.round(dist) + ' mm, floor ' + Math.round(floor) + ' mm');
+          }
+        } else upSince = null;
+      } else if (!up && near){
+        const air = now - sinceMs;
+        clear = false; laserLanded = true; upSince = null;
+        fire(s, 'landed', Math.round(air) + ' ms off the floor, ' + Math.round(dist) + ' mm');
+      }
+    }
+    s.floor = known ? floor : null;
+    s.clear = clear;
+
+    let stillAir = airborne;
+    if (blocked){
+      if (g > 0.8) blocked = false;
+    } else if (!airborne){
+      if (g < T.fallG){
+        if (lowSince == null) lowSince = now;
+        if (now - lowSince >= T.fallMs){
+          airborne = true; airSince = lowSince; normalSince = null; stillAir = true;
+          fire(s, 'freefall', g.toFixed(2) + ' g for ' + Math.round(now - lowSince) + ' ms');
+        }
+      } else lowSince = null;
+    } else {
+      if (g > T.settleG){ if (normalSince == null) normalSince = now; }
+      else normalSince = null;
+      const soft = normalSince != null && now - normalSince >= T.settleMs;
+      if (g > T.landG || soft){
+        airborne = false; stillAir = false; lowSince = null;
+        const end = g > T.landG ? now : normalSince;
+        fire(s, 'land', Math.round(end - airSince) + ' ms weightless, then ' + g.toFixed(2) + ' g');
+      } else if (now - airSince > T.airMaxMs){
+        airborne = false; stillAir = false; lowSince = null; blocked = true;
+      }
+    }
+    if (clear && stillAir){
+      if (freeSince == null) freeSince = now;
+      if (!jumpFired && now - freeSince >= T.jumpMs){
+        jumpFired = true;
+        fire(s, 'jump', 'weightless ' + Math.round(now - freeSince) + ' ms with the foot up');
+      }
+    } else if (!stillAir) freeSince = null;
+    if (!clear && !stillAir) jumpFired = false;
+
+    recent[ri] = g; ri = (ri + 1) % 3;
+    if (!down && g > T.stepG){
+      down = true;
+      stompUntil = now + T.stompMs;
+      stompPeak = Math.max(recent[0], recent[1], recent[2]);
+      if (lastStep == null || now - lastStep >= T.stepMinMs){
+        const gap = lastStep == null ? 0 : now - lastStep;
+        const fresh = !gap || gap > T.stepMaxMs;
+        lastStep = now;
+        if (!fresh && gap <= T.runMs) fire(s, 'run', Math.round(gap) + ' ms after the last step, ' + g.toFixed(2) + ' g');
+        else fire(s, 'step', (fresh ? 'first step, ' : Math.round(gap) + ' ms after the last step, ') + g.toFixed(2) + ' g');
+      }
+    } else if (down && g < T.resetG){
+      down = false;
+      upSinceAccel = now;
+    }
+    if (stompUntil != null){
+      stompPeak = Math.max(stompPeak, g);
+      if (now >= stompUntil){
+        if (stompPeak > T.stompG) fire(s, 'stomp', stompPeak.toFixed(2) + ' g within ' + T.stompMs + ' ms of the press');
+        stompUntil = null;
+      }
+    }
+
+    if (pitchRate < -T.tapDps){ toesDown = now; toesRate = pitchRate; }
+    if (!tapHigh && g > T.tapG && toesDown != null && now - toesDown <= T.tapWithinMs && g < T.stompG){
+      tapHigh = true;
+      fire(s, 'tap', g.toFixed(2) + ' g, toes down ' + Math.round(-toesRate) + ' °/s');
+    } else if (tapHigh && g < (T.tapG + 1) / 2) tapHigh = false;
+
+    const accelUp = !down && upSinceAccel != null ? now - upSinceAccel : 0;
+    const laserAir = clear && sinceMs != null ? now - sinceMs : 0;
+    const airMs = Math.max(accelUp, laserAir);
+    if (down && !clear){ kickDone = false; airGyro = 0; airG = 0; }
+    else {
+      airGyro = Math.max(airGyro, s.gyro);
+      airG = Math.max(airG, g);
+      if (!kickDone && airMs >= T.kickAirMs && airGyro > T.kickDps && airG > T.kickG){
+        kickDone = true;
+        fire(s, 'kick', Math.round(airGyro) + ' °/s, ' + airG.toFixed(2) + ' g, ' + Math.round(airMs) + ' ms up');
+      }
+    }
+
+    const slack = Math.max(0, T.tiltDeg - T.tiltExit);
+    const sky = T.skyPitch - (pose === 'sky' ? slack : 0);
+    const skyFlip = T.skyFlip - (pose === 'sky' ? slack : 0);
+    let want = 'flat';
+    if (sp > sky || s.flip > skyFlip) want = 'sky';
+    else {
+      const tilt = (pose === 'flat' || pose === 'sky') ? T.tiltDeg : T.tiltExit;
+      const ap = Math.abs(sp), ar = Math.abs(s.roll);
+      if (ap < tilt && ar < tilt) want = 'flat';
+      else if (ap >= ar) want = sp < 0 ? 'tiptoe' : 'heel';
+      else want = 'side';
+    }
+    if (want === pose) pending = pose;
+    else if (want !== pending){ pending = want; pendingSince = now; }
+    else if (now - pendingSince >= T.poseMs){
+      pose = want;
+      if (want === 'sky') fire(s, 'sky', 'pitch ' + Math.round(sp) + '°, flip ' + Math.round(s.flip) + '°');
+      else if (want !== 'flat') fire(s, 'tilt', want + ', pitch ' + Math.round(sp) + '°, roll ' + Math.round(s.roll) + '°');
+    }
+
+    const yaw = s.yaw;
+    const fast = Math.abs(yaw) > T.spinDps;
+    if (fast){
+      if (turning && angle * yaw < 0){ turning = false; angle = 0; }
+      if (!turning){ turning = true; startMs = now; angle = 0; }
+      lastFast = now;
+    }
+    if (turning){
+      angle += yaw * dt;
+      if (now - lastFast > T.spinGapMs || now - startMs > T.spinWindowMs){ turning = false; angle = 0; }
+      else if (Math.abs(angle) >= T.spinDeg){
+        fire(s, 'spin', Math.round(Math.abs(angle)) + '° in ' + Math.round(now - startMs) + ' ms');
+        turning = false; angle = 0;
+      }
+    }
+    prevPitch = sp;
+    prevT = now;
+  }
+  if (stompUntil != null && stompPeak > T.stompG && samples.length){
+    const s = samples[samples.length - 1];
+    fire(s, 'stomp', stompPeak.toFixed(2) + ' g within ' + T.stompMs + ' ms of the press');
+  }
+  return ev;
+}
+
+function recompute(){
+  events = [];
+  for (const foot of FEET){
+    if (!byFoot[foot] || !byFoot[foot].length) continue;
+    events.push(...detectFoot(byFoot[foot], T.sign[foot]));
+  }
+  events.sort((a, b) => a.t - b.t || a.foot.localeCompare(b.foot));
+}
+
+function loadText(name, text){
+  rows = parseLog(text);
+  byFoot = group(rows);
+  const t1 = rows[rows.length - 1].t;
+  full = {t0:0, t1:Math.max(1000, t1)};
+  view = {t0:full.t0, t1:full.t1};
+  recompute();
+  const feet = FEET.filter(f => byFoot[f].length).map(f => NAMES[f] + ' ' + byFoot[f].length).join(', ');
+  $('status').textContent = name + ' · ' + rows.length + ' packets · ' + (full.t1 / 1000).toFixed(1) + ' s · ' + feet;
+  $('drop').textContent = name;
+  draw();
+  renderList();
+}
+
+async function loadUrl(url){
+  $('status').textContent = 'Loading ' + url + '…';
+  const res = await fetch(url);
+  if (!res.ok) throw new Error('Could not load ' + url + ' (' + res.status + ')');
+  loadText(url.split('/').pop(), await res.text());
+}
+
+const PANELS = [
+  {id:'dist', title:'Laser distance', unit:'mm', kinds:['off floor','landed'],
+    y:(s, foot) => s.dist, floor:true},
+  {id:'impact', title:'Impact', unit:'g', kinds:['step','run','stomp','tap','kick','freefall','land','jump'],
+    y:(s) => s.g},
+  {id:'pitch', title:'Pitch', unit:'°', kinds:['tilt','sky'], y:(s) => s.pitch},
+  {id:'roll', title:'Roll', unit:'°', kinds:['tilt'], y:(s) => s.roll, tiltSide:true},
+  {id:'gyro', title:'Gyro', unit:'°/s', kinds:['spin','kick'], y:(s) => s.gyro, yaw:true},
+  {id:'steps', title:'Step count', unit:'', kinds:['step','run'], y:(s) => s.steps, step:true},
+  {id:'gap', title:'Time between steps', unit:'ms', kinds:['step','run'], y:(s) => s.stepMs > 0 ? s.stepMs : null, step:true}
+];
+
+function buildGraphs(){
+  const host = $('graphs');
+  for (const p of PANELS){
+    const d = document.createElement('details');
+    d.className = 'panel';
+    d.open = true;
+    d.innerHTML = `<summary><h2>${p.title}</h2></summary><canvas class="plot" id="cv-${p.id}"></canvas><div class="key" id="key-${p.id}"></div>`;
+    d.addEventListener('toggle', () => draw());
+    host.appendChild(d);
+    const cv = d.querySelector('canvas');
+    cv.addEventListener('wheel', e => onWheel(e, cv), {passive:false});
+    cv.addEventListener('pointerdown', e => onDown(e, cv, 'graph'));
+    cv.addEventListener('pointermove', e => onMove(e, cv, 'graph'));
+    cv.addEventListener('pointerup', e => onUp(e));
+    cv.addEventListener('pointercancel', e => onUp(e));
+  }
+  const ov = $('overview');
+  ov.addEventListener('pointerdown', e => onDown(e, ov, 'over'));
+  ov.addEventListener('pointermove', e => onMove(e, ov, 'over'));
+  ov.addEventListener('pointerup', e => onUp(e));
+  ov.addEventListener('pointercancel', e => onUp(e));
+  const key = $('kindKey');
+  for (const [kind, color] of Object.entries(KIND_COLOR)){
+    const s = document.createElement('span');
+    s.innerHTML = `<i class="dot" style="--c:${color}"></i>${kind}`;
+    key.appendChild(s);
+  }
+}
+
+function fit(cv){
+  const r = cv.getBoundingClientRect();
+  const dpr = window.devicePixelRatio || 1;
+  const w = Math.max(2, Math.floor(r.width * dpr));
+  const h = Math.max(2, Math.floor(r.height * dpr));
+  if (cv.width !== w || cv.height !== h){ cv.width = w; cv.height = h; }
+  const ctx = cv.getContext('2d');
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  return {ctx, w:r.width, h:r.height};
+}
+
+const PAD = {l:46, r:12, t:10, b:20};
+
+function inView(s){ return s.t >= view.t0 && s.t <= view.t1; }
+
+function xOf(t, w){
+  const span = Math.max(1, view.t1 - view.t0);
+  return PAD.l + (t - view.t0) / span * (w - PAD.l - PAD.r);
+}
+function tOf(x, w){
+  const span = view.t1 - view.t0;
+  return view.t0 + (x - PAD.l) / Math.max(1, w - PAD.l - PAD.r) * span;
+}
+function xFull(t, w){
+  const span = Math.max(1, full.t1 - full.t0);
+  return 8 + (t - full.t0) / span * (w - 16);
+}
+
+function visibleSamples(){
+  const out = {};
+  for (const f of FEET) out[f] = (byFoot[f] || []).filter(inView);
+  return out;
+}
+
+function yScale(vals, extra){
+  let lo = Infinity, hi = -Infinity;
+  for (const v of vals){ if (v < lo) lo = v; if (v > hi) hi = v; }
+  for (const v of extra){ if (v < lo) lo = v; if (v > hi) hi = v; }
+  if (!Number.isFinite(lo)) { lo = 0; hi = 1; }
+  if (lo === hi){ lo -= 1; hi += 1; }
+  const pad = (hi - lo) * 0.08;
+  return {lo: lo - pad, hi: hi + pad};
+}
+
+function panelScale(p, vis){
+  const vals = [];
+  let clipped = 0;
+  for (const f of FEET) for (const s of vis[f]){
+    const v = p.y(s);
+    if (v == null || !Number.isFinite(v)) continue;
+    if (p.id === 'dist' && v > 400){ clipped++; continue; }
+    vals.push(v);
+  }
+  if (p.id === 'dist'){
+    const sc = yScale(vals, [0, T.tofMin, 80]);
+    sc.lo = 0;
+    sc.hi = Math.max(sc.hi, 140);
+    sc.clipped = clipped;
+    return sc;
+  }
+  if (p.id === 'impact'){
+    const sc = yScale(vals, [0, T.stepG, T.resetG, T.stompG, T.fallG, T.landG]);
+    sc.lo = Math.min(0, sc.lo);
+    return sc;
+  }
+  if (p.id === 'pitch' || p.id === 'roll'){
+    const marks = p.id === 'pitch' ? [T.tiltDeg, -T.tiltDeg, T.skyPitch, -T.skyPitch, 0] : [T.tiltDeg, -T.tiltDeg, 0];
+    return yScale(vals, marks);
+  }
+  if (p.id === 'gyro'){
+    const sc = yScale(vals, [0, T.spinDps]);
+    sc.lo = 0;
+    if (T.kickDps <= Math.max(1, ...vals, T.spinDps) * 1.8) sc.hi = Math.max(sc.hi, T.kickDps * 1.08);
+    return sc;
+  }
+  if (p.id === 'gap'){
+    const sc = yScale(vals, [0, T.stepMinMs, T.runMs, T.stepMaxMs]);
+    sc.lo = 0;
+    return sc;
+  }
+  const sc = yScale(vals, []);
+  return sc;
+}
+
+function hlines(p, sc){
+  const lines = [];
+  const add = (y, color, dash, label) => { if (y >= sc.lo && y <= sc.hi) lines.push({y, color, dash, label}); };
+  if (p.id === 'dist') add(T.tofMin, '#f5554a', [5, 3], T.tofMin + ' mm ignore');
+  if (p.id === 'impact'){
+    add(T.stepG, '#e9ebf1', [5, 3], T.stepG + ' step');
+    add(T.resetG, '#8d95a8', [2, 3], T.resetG + ' reset');
+    add(T.stompG, '#ff7ad9', [5, 3], T.stompG + ' stomp');
+    add(T.tapG, '#f2c94c', [2, 3], T.tapG + ' tap');
+    add(T.kickG, '#7eb6ff', [5, 3], T.kickG + ' kick');
+    add(T.fallG, '#9ecbff', [2, 2], T.fallG + ' freefall');
+    add(T.landG, '#4cc38a', [5, 3], T.landG + ' land');
+  }
+  if (p.id === 'pitch'){
+    add(T.tiltDeg, '#d0d4de', [5, 3], '+' + T.tiltDeg + '°');
+    add(-T.tiltDeg, '#d0d4de', [5, 3], '−' + T.tiltDeg + '°');
+    add(T.skyPitch, '#a58bff', [5, 3], '+' + T.skyPitch + '° sky');
+    add(-T.skyPitch, '#a58bff', [2, 3], '−' + T.skyPitch + '° sky');
+  }
+  if (p.id === 'roll'){
+    add(T.tiltDeg, '#d0d4de', [5, 3], '+' + T.tiltDeg + '°');
+    add(-T.tiltDeg, '#d0d4de', [5, 3], '−' + T.tiltDeg + '°');
+  }
+  if (p.id === 'gyro'){
+    add(T.spinDps, '#d0d4de', [5, 3], T.spinDps + ' °/s spin');
+    add(T.kickDps, '#7eb6ff', [5, 3], T.kickDps + ' °/s kick');
+  }
+  if (p.id === 'gap'){
+    add(T.stepMinMs, '#9ecbff', [2, 3], T.stepMinMs + ' min');
+    add(T.runMs, '#f5554a', [5, 3], T.runMs + ' run');
+    add(T.stepMaxMs, '#d0d4de', [2, 3], T.stepMaxMs + ' max');
+  }
+  return lines;
+}
+
+function drawPath(ctx, pts){
+  let on = false;
+  ctx.beginPath();
+  for (const [x, y] of pts){
+    if (!on){ ctx.moveTo(x, y); on = true; }
+    else ctx.lineTo(x, y);
+  }
+  if (on) ctx.stroke();
+}
+
+function drawPanel(p){
+  const cv = $('cv-' + p.id);
+  const det = cv.closest('details');
+  if (!det.open) return;
+  const {ctx, w, h} = fit(cv);
+  ctx.clearRect(0, 0, w, h);
+  ctx.fillStyle = '#0a0c10';
+  ctx.fillRect(0, 0, w, h);
+  if (!rows.length) return;
+  const vis = visibleSamples();
+  const sc = panelScale(p, vis);
+  const yOf = v => {
+    const c = Math.max(sc.lo, Math.min(sc.hi, v));
+    return PAD.t + (sc.hi - c) / (sc.hi - sc.lo) * (h - PAD.t - PAD.b);
+  };
+  ctx.strokeStyle = '#2a2f3a';
+  ctx.lineWidth = 1;
+  ctx.font = '11px system-ui, sans-serif';
+  ctx.fillStyle = '#8d95a8';
+  ctx.textAlign = 'right';
+  const ticks = 4;
+  for (let i = 0; i <= ticks; i++){
+    const v = sc.lo + (sc.hi - sc.lo) * (i / ticks);
+    const y = yOf(v);
+    ctx.beginPath(); ctx.moveTo(PAD.l, y); ctx.lineTo(w - PAD.r, y); ctx.stroke();
+    ctx.fillText((Math.abs(v) >= 100 ? Math.round(v) : Math.round(v * 10) / 10).toString(), PAD.l - 6, y + 3);
+  }
+  const span = view.t1 - view.t0;
+  const step = span > 60000 ? 10000 : span > 20000 ? 5000 : span > 8000 ? 2000 : span > 3000 ? 1000 : 200;
+  ctx.textAlign = 'center';
+  for (let t = Math.ceil(view.t0 / step) * step; t <= view.t1; t += step){
+    const x = xOf(t, w);
+    ctx.fillText((t / 1000).toFixed(t % 1000 ? 1 : 0), x, h - 5);
+  }
+
+  const labeled = [];
+  for (const ln of hlines(p, sc)){
+    const y = yOf(ln.y);
+    ctx.save();
+    ctx.strokeStyle = ln.color;
+    ctx.setLineDash(ln.dash);
+    ctx.beginPath(); ctx.moveTo(PAD.l, y); ctx.lineTo(w - PAD.r, y); ctx.stroke();
+    ctx.restore();
+    if (labeled.some(py => Math.abs(py - y) < 13)) continue;
+    labeled.push(y);
+    ctx.fillStyle = ln.color;
+    ctx.textAlign = 'left';
+    ctx.fillText(ln.label, PAD.l + 4, y - 3);
+  }
+
+  for (const foot of FEET){
+    const samples = vis[foot];
+    if (!samples.length) continue;
+    ctx.lineWidth = 1.4;
+    ctx.strokeStyle = COLORS[foot];
+    ctx.setLineDash([]);
+    const pts = [];
+    for (const s of samples){
+      const v = p.y(s);
+      if (v == null || !Number.isFinite(v)){ pts.push([null, null]); continue; }
+      pts.push([xOf(s.t, w), yOf(v)]);
+    }
+    if (p.step){
+      ctx.beginPath();
+      let px = null, py = null, started = false;
+      for (const [x, y] of pts){
+        if (x == null){ started = false; continue; }
+        if (!started){ ctx.moveTo(x, y); started = true; }
+        else { ctx.lineTo(x, py); ctx.lineTo(x, y); }
+        px = x; py = y;
+      }
+      ctx.stroke();
+    } else {
+      let seg = [];
+      const flush = () => { drawPath(ctx, seg); seg = []; };
+      for (const pt of pts){ if (pt[0] == null) flush(); else seg.push(pt); }
+      flush();
+    }
+    if (p.floor){
+      ctx.strokeStyle = COLORS[foot];
+      ctx.globalAlpha = 0.45;
+      ctx.lineWidth = 1;
+      ctx.setLineDash([]);
+      const fl = samples.filter(s => s.floor != null).map(s => [xOf(s.t, w), yOf(s.floor)]);
+      drawPath(ctx, fl);
+      ctx.setLineDash([3, 3]);
+      const cl = samples.filter(s => s.floor != null).map(s => [xOf(s.t, w), yOf(s.floor + T.tofClear)]);
+      drawPath(ctx, cl);
+      ctx.setLineDash([]);
+      ctx.globalAlpha = 1;
+    }
+    if (p.yaw){
+      ctx.strokeStyle = COLORS[foot];
+      ctx.globalAlpha = 0.35;
+      ctx.setLineDash([2, 2]);
+      drawPath(ctx, samples.map(s => [xOf(s.t, w), yOf(Math.abs(s.yaw))]));
+      ctx.setLineDash([]);
+      ctx.globalAlpha = 1;
+    }
+  }
+
+  for (const e of events){
+    if (e.t < view.t0 || e.t > view.t1) continue;
+    if (!p.kinds.includes(e.kind)) continue;
+    if (p.tiltSide && !e.detail.startsWith('side')) continue;
+    const sample = nearest(e.foot, e.t);
+    let yv = sample ? p.y(sample) : null;
+    if (p.id === 'gap' && (e.kind === 'step' || e.kind === 'run')){
+      const m = /(-?\d+) ms/.exec(e.detail);
+      yv = m ? +m[1] : yv;
+    }
+    if (yv == null || !Number.isFinite(yv)) yv = (sc.lo + sc.hi) / 2;
+    const x = xOf(e.t, w), y = yOf(yv);
+    ctx.fillStyle = KIND_COLOR[e.kind] || '#fff';
+    ctx.strokeStyle = COLORS[e.foot];
+    ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.arc(x, y, 3.2, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  }
+
+  if (cursor != null && cursor >= view.t0 && cursor <= view.t1){
+    ctx.strokeStyle = 'rgba(233,235,241,.35)';
+    ctx.beginPath(); ctx.moveTo(xOf(cursor, w), PAD.t); ctx.lineTo(xOf(cursor, w), h - PAD.b); ctx.stroke();
+  }
+  if (drag && drag.mode === 'brush' && drag.cv === cv){
+    const x0 = drag.x0, x1 = drag.x1;
+    ctx.fillStyle = 'rgba(165,139,255,.18)';
+    ctx.fillRect(Math.min(x0, x1), PAD.t, Math.abs(x1 - x0), h - PAD.t - PAD.b);
+  }
+
+  const key = $('key-' + p.id);
+  if (p.id === 'dist'){
+    const note = sc.clipped ? sc.clipped + ' readings in this window are above the top of the scale.' : 'Spikes above 400 mm are cut off so the floor stays readable.';
+    key.textContent = 'Red dashed line: ignore under ' + T.tofMin + ' mm. Thin line: learned floor. Dashed line in the shoe color: off the floor, ' + T.tofClear + ' mm above that floor. ' + note;
+  } else if (p.id === 'impact'){
+    key.textContent = 'Lines, when they fit without stacking: step, reset, stomp, tap, kick, freefall, and land. A dot is the moment that action would fire.';
+  } else if (p.id === 'gyro'){
+    key.textContent = 'Solid line is the gyro. Faint dashed line is the yaw rate, which is what a spin adds up.';
+  } else if (p.id === 'steps'){
+    key.textContent = 'The line is the step count the shoe sent. Dots are steps these thresholds would count.';
+  } else if (p.id === 'gap'){
+    key.textContent = 'The line is the gap the shoe stored. A blank is a gap of 0, which means none stored yet. Dots use the gap these thresholds measured.';
+  } else key.textContent = '';
+}
+
+function nearest(foot, t){
+  const a = byFoot[foot] || [];
+  let best = null, bd = 1e18;
+  for (const s of a){
+    const d = Math.abs(s.t - t);
+    if (d < bd){ bd = d; best = s; }
+    else if (s.t > t) break;
+  }
+  return best;
+}
+
+function drawOverview(){
+  const cv = $('overview');
+  const {ctx, w, h} = fit(cv);
+  ctx.clearRect(0, 0, w, h);
+  ctx.fillStyle = '#0a0c10';
+  ctx.fillRect(0, 0, w, h);
+  if (!rows.length) return;
+  for (const foot of FEET){
+    const a = byFoot[foot];
+    if (!a.length) continue;
+    ctx.beginPath();
+    ctx.strokeStyle = COLORS[foot];
+    ctx.lineWidth = 1;
+    let on = false;
+    const n = a.length;
+    const step = Math.max(1, Math.floor(n / 800));
+    for (let i = 0; i < n; i += step){
+      const s = a[i];
+      const x = xFull(s.t, w);
+      const d = Math.max(0, Math.min(180, s.dist));
+      const y = 8 + (1 - d / 180) * (h - 18);
+      if (!on){ ctx.moveTo(x, y); on = true; }
+      else ctx.lineTo(x, y);
+    }
+    ctx.stroke();
+  }
+  const x0 = xFull(view.t0, w), x1 = xFull(view.t1, w);
+  ctx.fillStyle = 'rgba(165,139,255,.18)';
+  ctx.fillRect(x0, 0, Math.max(2, x1 - x0), h);
+  ctx.strokeStyle = '#a58bff';
+  ctx.strokeRect(x0 + 0.5, 0.5, Math.max(2, x1 - x0) - 1, h - 1);
+  ctx.fillStyle = '#8d95a8';
+  ctx.font = '11px system-ui, sans-serif';
+  ctx.textAlign = 'left';
+  ctx.fillText('0 s', 8, h - 4);
+  ctx.textAlign = 'right';
+  ctx.fillText((full.t1 / 1000).toFixed(1) + ' s', w - 8, h - 4);
+}
+
+function draw(){
+  for (const p of PANELS) drawPanel(p);
+  drawOverview();
+  $('rangeLabel').textContent = rows.length
+    ? (view.t0 / 1000).toFixed(2) + ' – ' + (view.t1 / 1000).toFixed(2) + ' s'
+    : '—';
+  document.querySelectorAll('canvas.plot').forEach(cv => {
+    cv.classList.toggle('brush', brush);
+  });
+}
+
+function renderList(){
+  const body = $('actionBody');
+  const shown = events.filter(e => e.t >= view.t0 && e.t <= view.t1);
+  $('actionCount').textContent = shown.length ? shown.length + (shown.length === 1 ? ' action' : ' actions') : '';
+  if (!rows.length){ body.innerHTML = '<tr><td class="empty" colspan="4">No log loaded.</td></tr>'; return; }
+  if (!shown.length){ body.innerHTML = '<tr><td class="empty" colspan="4">Nothing in this window. Zoom out, or lower a threshold.</td></tr>'; return; }
+  const cap = shown.slice(0, 500);
+  body.innerHTML = cap.map(e => `<tr data-kind="${e.kind}"><td>${(e.t / 1000).toFixed(2)} s</td><td class="shoe${e.foot}">${NAMES[e.foot]}</td><td class="kind" style="color:${KIND_COLOR[e.kind]}">${e.kind}</td><td>${e.detail}</td></tr>`).join('');
+  if (shown.length > cap.length){
+    body.insertAdjacentHTML('beforeend', `<tr><td class="empty" colspan="4">Showing the first ${cap.length} of ${shown.length}.</td></tr>`);
+  }
+}
+
+function clampView(a, b){
+  let t0 = Math.min(a, b), t1 = Math.max(a, b);
+  const minSpan = 300;
+  if (t1 - t0 < minSpan){
+    const mid = (t0 + t1) / 2;
+    t0 = mid - minSpan / 2; t1 = mid + minSpan / 2;
+  }
+  if (t0 < full.t0){ t1 += full.t0 - t0; t0 = full.t0; }
+  if (t1 > full.t1){ t0 -= t1 - full.t1; t1 = full.t1; }
+  t0 = Math.max(full.t0, t0);
+  t1 = Math.min(full.t1, t1);
+  view = {t0, t1};
+}
+
+function onWheel(e, cv){
+  if (!rows.length) return;
+  e.preventDefault();
+  const r = cv.getBoundingClientRect();
+  const x = e.clientX - r.left;
+  const t = tOf(x, r.width);
+  const factor = e.deltaY > 0 ? 1.18 : 1 / 1.18;
+  let span = (view.t1 - view.t0) * factor;
+  span = Math.max(300, Math.min(full.t1 - full.t0, span));
+  const frac = (t - view.t0) / Math.max(1, view.t1 - view.t0);
+  clampView(t - frac * span, t - frac * span + span);
+  draw();
+  renderList();
+}
+
+function localX(e, cv){ return e.clientX - cv.getBoundingClientRect().left; }
+
+function onDown(e, cv, where){
+  if (!rows.length) return;
+  cv.setPointerCapture(e.pointerId);
+  const x = localX(e, cv);
+  const w = cv.getBoundingClientRect().width;
+  if (where === 'over'){
+    const x0 = xFull(view.t0, w), x1 = xFull(view.t1, w);
+    let mode = 'ov-new';
+    if (Math.abs(x - x0) < 8) mode = 'ov-w';
+    else if (Math.abs(x - x1) < 8) mode = 'ov-e';
+    else if (x > x0 && x < x1) mode = 'ov-move';
+    drag = {mode, x0:x, x1:x, t0:view.t0, t1:view.t1, cv, w};
+  } else if (brush || e.shiftKey){
+    drag = {mode:'brush', x0:x, x1:x, t0:view.t0, t1:view.t1, cv, w};
+    cv.classList.add('brush');
+  } else {
+    drag = {mode:'pan', x0:x, x1:x, t0:view.t0, t1:view.t1, cv, w};
+    cv.classList.add('grabbing');
+  }
+}
+
+function onMove(e, cv, where){
+  if (!rows.length) return;
+  const x = localX(e, cv);
+  const w = cv.getBoundingClientRect().width;
+  if (!drag){
+    if (where === 'graph'){
+      cursor = tOf(x, w);
+      showReadout(cursor);
+      draw();
+    }
+    return;
+  }
+  drag.x1 = x;
+  if (drag.mode === 'pan'){
+    const dt = (x - drag.x0) / Math.max(1, w - PAD.l - PAD.r) * (drag.t1 - drag.t0);
+    clampView(drag.t0 - dt, drag.t1 - dt);
+  } else if (drag.mode === 'ov-move'){
+    const dt = (x - drag.x0) / Math.max(1, w - 16) * (full.t1 - full.t0);
+    const span = drag.t1 - drag.t0;
+    let a = drag.t0 + dt, b = a + span;
+    if (a < full.t0){ b += full.t0 - a; a = full.t0; }
+    if (b > full.t1){ a -= b - full.t1; b = full.t1; }
+    view = {t0:a, t1:b};
+  } else if (drag.mode === 'ov-w' || drag.mode === 'ov-e' || drag.mode === 'ov-new'){
+    const t = full.t0 + (x - 8) / Math.max(1, w - 16) * (full.t1 - full.t0);
+    if (drag.mode === 'ov-w') clampView(t, drag.t1);
+    else if (drag.mode === 'ov-e') clampView(drag.t0, t);
+    else view = {t0:Math.min(tOfOver(drag.x0, w), t), t1:Math.max(tOfOver(drag.x0, w), t)};
+  }
+  draw();
+  if (drag.mode !== 'brush') renderList();
+}
+
+function tOfOver(x, w){
+  return full.t0 + (x - 8) / Math.max(1, w - 16) * (full.t1 - full.t0);
+}
+
+function onUp(e){
+  if (!drag) return;
+  const d = drag;
+  drag = null;
+  document.querySelectorAll('canvas.plot').forEach(cv => cv.classList.remove('grabbing'));
+  if (d.mode === 'brush'){
+    const tA = tOf(d.x0, d.w), tB = tOf(d.x1, d.w);
+    if (Math.abs(tB - tA) >= 200) clampView(tA, tB);
+  } else if (d.mode === 'ov-new'){
+    const tA = tOfOver(d.x0, d.w), tB = tOfOver(d.x1, d.w);
+    if (Math.abs(tB - tA) >= 200) clampView(tA, tB);
+    else view = {t0:d.t0, t1:d.t1};
+  }
+  draw();
+  renderList();
+}
+
+function showReadout(t){
+  if (t == null || !rows.length){ $('readout').textContent = ''; return; }
+  const bits = [(t / 1000).toFixed(2) + ' s'];
+  for (const f of FEET){
+    const s = nearest(f, t);
+    if (!s || Math.abs(s.t - t) > 150) continue;
+    bits.push(NAMES[f] + ' ' + Math.round(s.dist) + ' mm, ' + s.g.toFixed(2) + ' g, pitch ' + s.pitch + '°, gyro ' + Math.round(s.gyro));
+  }
+  $('readout').textContent = bits.join(' · ');
+}
+
+function setBrush(on){
+  brush = on;
+  $('brushBtn').classList.toggle('on', on);
+  draw();
+}
+
+buildFields();
+wireThresholds();
+buildGraphs();
+T = readT();
+$('resetT').addEventListener('click', () => {
+  const d = defaults();
+  for (const f of FIELDS) $(f[1]).value = d[f[1]];
+  $('signL').value = '1';
+  $('signR').value = '1';
+  onThreshold();
+});
+$('resetZoom').addEventListener('click', () => {
+  view = {t0:full.t0, t1:full.t1};
+  draw();
+  renderList();
+});
+$('brushBtn').addEventListener('click', () => setBrush(!brush));
+$('file').addEventListener('change', () => {
+  const file = $('file').files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = () => { try { loadText(file.name, reader.result); } catch (err) { $('status').textContent = err.message; } };
+  reader.readAsText(file);
+});
+document.querySelectorAll('button[data-log]').forEach(btn => {
+  btn.addEventListener('click', () => loadUrl(btn.dataset.log).catch(err => { $('status').textContent = err.message; }));
+});
+const drop = $('drop');
+window.addEventListener('dragover', e => { e.preventDefault(); drop.classList.add('over'); });
+window.addEventListener('dragleave', e => { if (e.target === drop) drop.classList.remove('over'); });
+window.addEventListener('drop', e => {
+  e.preventDefault();
+  drop.classList.remove('over');
+  const file = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = () => { try { loadText(file.name, reader.result); } catch (err) { $('status').textContent = err.message; } };
+  reader.readAsText(file);
+});
+window.addEventListener('resize', () => draw());
+window.logApp = {
+  view: () => ({t0: view.t0 / 1000, t1: view.t1 / 1000}),
+  count: kind => events.filter(e => e.kind === kind && e.t >= view.t0 && e.t <= view.t1).length
+};
+</script>
+</body>
+</html>
