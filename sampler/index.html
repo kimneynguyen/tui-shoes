@@ -104,6 +104,16 @@ canvas#pressCv{width:100%;height:200px;background:#0a0c10;border-radius:8px;disp
 .comp.off{opacity:.45}
 .comp .row{grid-template-columns:62px 1fr 52px;margin:3px 0;font-size:13px}
 canvas.plot{width:100%;height:150px;background:#0a0c10;border-radius:8px;display:block}
+/* connection test */
+#connView{max-width:1320px;margin:0 auto;padding:14px 20px 40px;display:grid;gap:14px}
+.connGrid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+@media(max-width:860px){.connGrid{grid-template-columns:1fr}}
+.connShoe{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px 14px}
+.connShoe h2 .badge{margin-left:auto}
+.connRow{display:grid;grid-template-columns:118px 64px 1fr;gap:8px;align-items:baseline;margin:5px 0;font-size:13px}
+.connRow .st{font-weight:750;font-size:11px;letter-spacing:.04em;text-transform:uppercase}
+.connRow .st.pass{color:var(--ok)} .connRow .st.fail{color:var(--bad)} .connRow .st.wait{color:var(--mute)}
+.connHint{grid-column:1/-1;color:var(--mute);font-size:12px;margin:-2px 0 6px}
 .legend{display:flex;flex-wrap:wrap;gap:12px;font-size:12px;color:var(--mute);margin-top:6px}
 .legend label{cursor:pointer}
 .legend i{display:inline-block;width:10px;height:3px;vertical-align:middle;margin-right:4px}
@@ -126,7 +136,7 @@ pre.log{background:#07080b;border:1px solid var(--line);border-radius:8px;height
   <button class="R2" id="bleR2">Connect Right 2</button>
   <a href="gyro.html" style="color:var(--accent);font-size:13px">Gyro test page</a>
   <button id="usbBtn" title="Plug a shoe's XIAO straight into this laptop to test without Bluetooth">USB</button>
-  <nav class="tabs"><button data-tab="play" class="on">Play</button><button data-tab="monitor">Monitor</button></nav>
+  <nav class="tabs"><button data-tab="play" class="on">Play</button><button data-tab="monitor">Monitor</button><button data-tab="conn">Connection test</button></nav>
   <div class="status" id="status">Not connected. Use the Test buttons, or connect a shoe.</div>
 </header>
 
@@ -273,6 +283,26 @@ pre.log{background:#07080b;border:1px solid var(--line);border-radius:8px;height
       </div>
       <p class="help">Keys only reach a XIAO plugged in by USB (Bluetooth only goes shoe to laptop). The boxes above update in key 0 (app) mode. Close this page before using the Arduino Serial Monitor, since only one program can open the USB port. Opening the Serial Monitor also resets that shoe and drops its Bluetooth. The page reconnects on its own. If a foot says "no data for" several seconds, close the Serial Monitor and click that foot's Connect button.</p>
     </section>
+  </section>
+</div>
+
+<!-- ===================== CONNECTION TEST ===================== -->
+<div id="connView" class="hidden">
+  <section class="panel">
+    <h2>Connection test <span class="tag">Bluetooth only. Play and Monitor are unchanged.</span></h2>
+    <p class="help">Use the Connect buttons in the header, one shoe at a time. This tab records whether Chrome found the shoe, whether the link is up, whether notifications are on, and whether measurements keep arriving. It does not change movement detection.</p>
+    <p id="connSummary" style="font-weight:650">No shoe has been connected from this page yet.</p>
+    <div class="connGrid" id="connGrid"></div>
+  </section>
+  <section class="panel">
+    <h2>Bluetooth log <span class="tag">every packet and connection event</span></h2>
+    <div class="consolebar">
+      <button class="small" id="connSave">Save log</button>
+      <button class="small" id="connClear">Clear log</button>
+      <label><input type="checkbox" id="connScroll" checked> follow</label>
+      <span class="help">The box shows the latest lines. Save log keeps the whole session.</span>
+    </div>
+    <pre class="log" id="connLog"></pre>
   </section>
 </div>
 <div class="flash" id="flash"></div>
@@ -832,7 +862,9 @@ function showTab(t){
   document.querySelectorAll('.tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === t));
   $('playView').classList.toggle('hidden', t !== 'play');
   M.monitorHome.classList.toggle('hidden', t !== 'monitor');
+  $('connView').classList.toggle('hidden', t !== 'conn');
   logDirty = true;
+  if (t === 'conn') renderConn();
 }
 function popOut(){
   if (popWin){ popWin.focus(); return; }
@@ -881,6 +913,158 @@ function updateStatus(){
 }
 setInterval(() => { for (const id of SHOE_IDS){ feet[id].rate = feet[id].pkts; feet[id].pkts = 0; } updateStatus(); }, 1000);
 
+// ===================== connection test (watches Bluetooth, does not change it) =====================
+const GAP_MS = 200, CONN_LOG_MAX = 4000;
+function blankConn(){
+  return {tried:false, found:false, name:'', gatt:false, notify:false, packets:0, lastPkt:0, gaps:0, longest:0, disconnects:0, error:'', fields:null, byteLen:0, window:[]};
+}
+const conn = Object.fromEntries(SHOE_IDS.map(id => [id, blankConn()]));
+const connLines = [];
+let connDirty = true;
+function connLog(id, text){
+  connLines.push({t:new Date(), id, text});
+  if (connLines.length > CONN_LOG_MAX) connLines.splice(0, connLines.length - CONN_LOG_MAX);
+  connDirty = true;
+}
+function connStamp(d){
+  const hh = String(d.getHours()).padStart(2,'0'), mm = String(d.getMinutes()).padStart(2,'0'), ss = String(d.getSeconds()).padStart(2,'0'), ms = String(d.getMilliseconds()).padStart(3,'0');
+  return `${hh}:${mm}:${ss}.${ms}`;
+}
+function connLineText(l){ return `${connStamp(l.t)}  ${(l.id || ' ').padEnd(2)}  ${l.text}`; }
+function connFlagText(f){
+  const bits = [];
+  if (f & 1) bits.push('gyro ok');
+  if (f & 2) bits.push('foot down');
+  if (f & 4) bits.push('board ok');
+  if (f & 0x10) bits.push('weightless');
+  if (f & 0x20) bits.push('laser ok');
+  if (f & 0x40) bits.push('laser up');
+  return bits.join(', ') || 'none';
+}
+function connFieldText(d){
+  if (!d) return 'no measurement yet';
+  return `dist ${d.distMm} mm, lift ${d.liftMs} ms, pitch ${d.pitch} roll ${d.roll}, push ${(d.push||0).toFixed(2)} g, yaw ${d.yaw}, flip ${d.flip}, ${GAIT_NAMES[d.state] || d.state}, ${POSE_NAMES[d.pose] || d.pose}, flags ${connFlagText(d.flags)}`;
+}
+function connAttempt(id){ conn[id].tried = true; connLog(id, 'Connect clicked'); renderConn(); }
+function connFound(id, name){
+  const c = conn[id]; c.tried = true; c.found = true; c.name = name || ''; c.error = '';
+  connLog(id, `found ${name || 'unnamed shoe'}`); renderConn();
+}
+function connAdopt(from, to){
+  if (!from || from === to) return;
+  const src = conn[from], dst = conn[to];
+  dst.tried = true; dst.found = src.found || dst.found; dst.name = src.name || dst.name;
+  dst.gatt = src.gatt; dst.notify = src.notify; dst.error = src.error;
+  if (!dst.packets){ dst.packets = src.packets; dst.lastPkt = src.lastPkt; dst.gaps = src.gaps; dst.longest = src.longest; dst.window = src.window; dst.fields = src.fields; dst.byteLen = src.byteLen; }
+  conn[from] = blankConn();
+  connLog(to, `this shoe is ${FOOT_NAME[to]}, not ${FOOT_NAME[from]}`);
+  renderConn();
+}
+function connGatt(id, ok){ conn[id].gatt = ok; if (ok) conn[id].error = ''; connLog(id, ok ? 'Bluetooth link up' : 'Bluetooth link down'); renderConn(); }
+function connNotify(id, ok){ conn[id].notify = ok; conn[id].gatt = ok || conn[id].gatt; connLog(id, ok ? 'notifications subscribed' : 'notifications not subscribed'); renderConn(); }
+function connPacket(id, d, n){
+  const c = conn[id], now = performance.now();
+  if (c.lastPkt){
+    const gap = now - c.lastPkt;
+    if (gap > GAP_MS){ c.gaps++; if (gap > c.longest) c.longest = gap; connLog(id, `gap ${(gap/1000).toFixed(2)}s`); }
+  }
+  c.lastPkt = now; c.packets++; c.window.push(now); c.fields = d; c.byteLen = n;
+  const keep = now - 1000; while (c.window.length && c.window[0] < keep) c.window.shift();
+  connLog(id, `packet ${n} bytes, ${connFieldText(d)}`);
+}
+function connShort(id, n){ connLog(id, `packet was ${n} bytes, need at least 20`); }
+function connDrop(id){
+  const c = conn[id]; c.disconnects++; c.gatt = false; c.notify = false;
+  connLog(id, `disconnected (${c.disconnects} so far). Opening the Arduino Serial Monitor resets the shoe and causes this.`);
+  renderConn();
+}
+function connFail(id, message){
+  const c = conn[id];
+  if (c.gatt && c.notify){ connLog(id, `another connect attempt stopped: ${message}`); return; }
+  c.tried = true; c.error = message;
+  connLog(id, message); renderConn();
+}
+function connRows(id, now){
+  const c = conn[id], age = c.lastPkt ? (now - c.lastPkt) / 1000 : 0;
+  const rate = c.window.filter(t => now - t < 1000).length;
+  const found = !c.tried && !c.found
+    ? ['wait','not started','Click Connect for this shoe and pick it in the list. The name has to match, so Left does not grab Left 2.']
+    : c.found ? ['pass', c.name || 'unnamed', '']
+    : ['fail', 'not found', c.error || 'Chrome did not return a shoe. Use Chrome, opened from localhost, and pick the matching MusicShoe name.'];
+  const gatt = !c.found ? ['wait','—','']
+    : c.gatt ? ['pass','link up','']
+    : ['fail','link down','The shoe was found, but the laptop is not connected to it. Close the Arduino Serial Monitor if it is open on this shoe, then click Connect again.'];
+  const notify = !c.gatt ? ['wait','—','']
+    : c.notify ? ['pass','subscribed','']
+    : ['fail','not subscribed','The link is up, but the shoe is not pushing measurements. Click Connect again.'];
+  let packets;
+  if (!c.notify && !c.packets) packets = ['wait','none yet', c.found ? 'Waiting until notifications are on.' : ''];
+  else if (c.notify && !c.packets) packets = ['wait','waiting','Subscribed. The first measurement has not arrived.'];
+  else if (!c.gatt) packets = ['fail', `${c.packets} before the drop`, 'The link is down, so no new measurements can arrive.'];
+  else if (age <= 0.5 && (rate >= 8 || c.packets < 8)) packets = ['pass', c.packets < 8 ? `${c.packets} so far` : `${rate}/s`, ''];
+  else if (age > 0.5) packets = ['fail', `no data for ${age < 10 ? age.toFixed(1) : Math.round(age)}s`, 'Measurements stopped. Close the Serial Monitor if it reset this shoe, then click Connect again.'];
+  else packets = ['fail', `${rate}/s`, 'The shoe should send about 25 times a second. A lower rate means some notifications are being dropped.'];
+  const gaps = c.packets < 2 ? ['wait','need 2', '']
+    : c.gaps ? ['fail', `${c.gaps}, longest ${(c.longest/1000).toFixed(2)}s`, 'A gap is a silence longer than 0.2 s between measurements. One long gap usually means the shoe reset or the radio stalled. Each gap is in the log.']
+    : ['pass','none over 0.2 s',''];
+  const drops = !c.found ? ['wait','—','']
+    : c.disconnects && !c.gatt ? ['fail', `${c.disconnects}, link down`, 'The shoe disconnected. Opening the Serial Monitor resets it. Close the monitor and click Connect again.']
+    : c.disconnects ? ['fail', `${c.disconnects} earlier`, 'The link dropped and came back. The log has the time. If it keeps happening, close the Serial Monitor and stay closer to the laptop.']
+    : c.gatt ? ['pass','none',''] : ['wait','none yet',''];
+  return [
+    ['Shoe found', ...found],
+    ['Connected', ...gatt],
+    ['Notifications', ...notify],
+    ['Packets', ...packets],
+    ['Gaps', ...gaps],
+    ['Disconnects', ...drops],
+  ];
+}
+function connVerdict(id, now){
+  if (!conn[id].tried && !conn[id].found) return 'not started';
+  const rows = connRows(id, now);
+  if (rows.some(r => r[1] === 'fail')) return 'fail';
+  if (rows.every(r => r[1] === 'pass')) return 'pass';
+  return 'waiting';
+}
+function renderConn(){
+  const now = performance.now();
+  const bits = SHOE_IDS.map(id => `${FOOT_NAME[id]}: ${connVerdict(id, now)}`);
+  $('connSummary').textContent = bits.join('   ·   ');
+  for (const id of SHOE_IDS){
+    const badge = $('connBadge'+id), rows = connRows(id, now), v = connVerdict(id, now);
+    if (!badge) continue;
+    badge.textContent = v === 'pass' ? 'pass' : v === 'fail' ? 'fail' : v === 'waiting' ? 'waiting' : 'not started';
+    badge.style.background = v === 'pass' ? 'var(--ok)' : v === 'fail' ? 'var(--bad)' : 'var(--still)';
+    badge.style.color = '#0e1014';
+    $('connDot'+id).classList.toggle('live', v === 'pass');
+    $('connRows'+id).innerHTML = rows.map(r => `<div class="connRow"><span>${r[0]}</span><span class="st ${r[1]}">${r[1] === 'pass' ? 'pass' : r[1] === 'fail' ? 'fail' : 'wait'}</span><span>${r[2]}</span>${r[3] ? `<div class="connHint">${r[3]}</div>` : ''}</div>`).join('');
+    const d = conn[id].fields;
+    $('connFields'+id).innerHTML = d ? `<span>Distance</span><b>${d.distMm} mm</b><span>Lift</span><b>${d.liftMs} ms</b><span>Pitch / roll</span><b>${d.pitch}° / ${d.roll}°</b><span>Side push</span><b>${(d.push||0).toFixed(2)} g</b><span>Yaw</span><b>${d.yaw} °/s</b><span>Flip</span><b>${d.flip}°</b><span>Gait / pose</span><b>${GAIT_NAMES[d.state] || d.state} / ${POSE_NAMES[d.pose] || d.pose}</b><span>Steps</span><b>${d.steps}</b><span>Flags</span><b>${connFlagText(d.flags)}</b><span>Packet</span><b>${conn[id].byteLen} bytes</b>` : '<span>Nothing yet</span><b>—</b>';
+  }
+  if (connDirty){
+    connDirty = false;
+    const shown = connLines.slice(-200).map(connLineText).join('\n');
+    const el = $('connLog');
+    if (el.textContent !== shown) el.textContent = shown;
+    if ($('connScroll').checked) el.scrollTop = el.scrollHeight;
+  }
+}
+function saveConnLog(){
+  const body = connLines.length ? connLines.map(connLineText).join('\n') : 'No Bluetooth events yet.';
+  const blob = new Blob([body + '\n'], {type:'text/plain'});
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob);
+  a.download = `shoe-bluetooth-${new Date().toISOString().replace(/[:.]/g,'-')}.txt`; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+function buildConn(){
+  $('connGrid').innerHTML = SHOE_IDS.map(id => `<article class="connShoe" style="border-color:var(--${id})"><h2><span class="dot" id="connDot${id}"></span>${FOOT_NAME[id]}<span class="badge" id="connBadge${id}">not started</span></h2><div id="connRows${id}"></div><h3>Last measurement</h3><div class="kv" id="connFields${id}"></div></article>`).join('');
+  $('connSave').onclick = saveConnLog;
+  $('connClear').onclick = () => { connLines.length = 0; connDirty = true; renderConn(); };
+  renderConn();
+}
+setInterval(() => { if (tab === 'conn') renderConn(); }, 250);
+
 // ===================== Bluetooth (one per shoe) =====================
 const bleDevs = {L:null, R:null, L2:null, R2:null};
 function shoeFromName(name){
@@ -892,19 +1076,33 @@ function shoeFromName(name){
 }
 const bleReconnect = {};
 async function connectBLE(id){
-  if (!navigator.bluetooth){ setStatus('Bluetooth needs Chrome or Edge, opened from localhost or https.'); return; }
+  if (!navigator.bluetooth){
+    connFail(id, 'This browser has no Bluetooth. Use Chrome or Edge, opened from localhost or https.');
+    setStatus('Bluetooth needs Chrome or Edge, opened from localhost or https.');
+    return;
+  }
+  connAttempt(id);
+  let foot = id;
   try{
     setStatus(`Pick "${BLE_NAME[id]}" in the popup. The name has to match exactly, so Left does not grab Left 2.`);
     // Exact name, or the shoe's service (macOS can show a stale cached name). The FOOT
     // characteristic is only L or R, so a player-2 name is never rewritten from it.
     const dev = await navigator.bluetooth.requestDevice({filters:[{name:BLE_NAME[id]}, {services:[SERVICE_UUID]}], optionalServices:[SERVICE_UUID]});
-    let foot = shoeFromName(dev.name) || id, ch = null, busy = false;
+    foot = shoeFromName(dev.name) || id;
+    connFound(foot, dev.name);
+    let ch = null, busy = false;
     const onData = e => {
       const v = e.target.value;
-      if (!v || v.byteLength < 20){ logDbg(foot, `Bluetooth packet was ${v ? v.byteLength : 0} bytes, expected at least 20. Is the XIAO running xiao_foot?`); return; }
+      if (!v || v.byteLength < 20){
+        connShort(foot, v ? v.byteLength : 0);
+        logDbg(foot, `Bluetooth packet was ${v ? v.byteLength : 0} bytes, expected at least 20. Is the XIAO running xiao_foot?`);
+        return;
+      }
       // Copy now. Chrome can reuse the buffer after this callback returns.
       const bytes = new Uint8Array(v.buffer, v.byteOffset, v.byteLength);
-      ingest(foot, decodePacket(new DataView(bytes.slice().buffer)), 'Bluetooth');
+      const decoded = decodePacket(new DataView(bytes.slice().buffer));
+      ingest(foot, decoded, 'Bluetooth');
+      connPacket(foot, decoded, v.byteLength);
     };
     const run = async () => {
       if (busy) return;
@@ -912,7 +1110,9 @@ async function connectBLE(id){
       try{
         if (ch) ch.removeEventListener('characteristicvaluechanged', onData);
         const server = await dev.gatt.connect();
+        connGatt(foot, true);
         const svc = await server.getPrimaryService(SERVICE_UUID);
+        connLog(foot, 'service found');
         try{
           const named = shoeFromName(dev.name);
           let said = named;
@@ -927,26 +1127,34 @@ async function connectBLE(id){
               setStatus(`That shoe is already connected as ${FOOT_NAME[said]}.`);
               said = id;
             } else if (said !== foot) logApp(`"${dev.name || 'unnamed'}" is the ${FOOT_NAME[said].toLowerCase()} shoe`);
+            if (said !== foot) connAdopt(foot, said);
             foot = said;
           }
           for (const slot of SHOE_IDS) if (bleDevs[slot] === dev && slot !== foot) bleDevs[slot] = null;
           bleDevs[foot] = dev;
           bleReconnect[foot] = run;
         }catch(e){ logApp(`"${dev.name || 'unnamed'}" doesn't say which foot it is, using it as the ${FOOT_NAME[foot].toLowerCase()} shoe`); }
-        ch = await svc.getCharacteristic(DATA_UUID);
-        ch.addEventListener('characteristicvaluechanged', onData);
-        await ch.startNotifications();
+      ch = await svc.getCharacteristic(DATA_UUID);
+      connLog(foot, 'data characteristic found');
+      ch.addEventListener('characteristicvaluechanged', onData);
+      await ch.startNotifications();
+      connNotify(foot, true);
         setStatus(`${FOOT_NAME[foot]} shoe connected.`); logApp(`${FOOT_NAME[foot].toLowerCase()} shoe connected by Bluetooth (listed as "${dev.name || 'unnamed'}")`);
       } finally { busy = false; }
     };
     bleReconnect[id] = run;
     dev.addEventListener('gattserverdisconnected', () => {
+      connDrop(foot);
       setStatus(`${FOOT_NAME[foot]} shoe dropped, reconnecting...`);
       logApp(`${FOOT_NAME[foot].toLowerCase()} shoe Bluetooth dropped. Opening the Arduino Serial Monitor resets the shoe and causes this.`);
       setTimeout(() => run().catch(e => logApp(`${FOOT_NAME[foot].toLowerCase()} shoe reconnect failed: ${e.message}`)), 1200);
     });
     await run();
-  }catch(e){ setStatus(e.name === 'NotFoundError' ? 'No shoe picked.' : 'Bluetooth error: ' + e.message); }
+  }catch(e){
+    const message = e.name === 'NotFoundError' ? 'No shoe picked.' : (e.message || 'Bluetooth error');
+    connFail(foot, message);
+    setStatus(e.name === 'NotFoundError' ? 'No shoe picked.' : 'Bluetooth error: ' + e.message);
+  }
 }
 
 // Chrome often never fires gattserverdisconnected when a shoe resets (the Serial
@@ -1145,6 +1353,7 @@ document.querySelectorAll('.tabs button').forEach(b => b.onclick = () => showTab
 buildPlay();
 buildRates();
 buildMonitor();
+buildConn();
 loadSavedSounds();
 setInterval(() => {
   const cur = det.update(performance.now());
@@ -1153,7 +1362,7 @@ setInterval(() => {
 setInterval(drawMonitor, 100);
 setInterval(sampleRates, 100);
 (function frame(){ drawPlay(); if (tab === 'play') drawPressure(performance.now()); requestAnimationFrame(frame); })();
-window.shoeApp = {feet, det, rateHist, setRunSpm, ingest, decodePacket, parseCsv, slots, slotForFileName, noDataFor, updateStatus, get playing(){ return playing && playing.key; }, get started(){ return started; }};
+window.shoeApp = {feet, det, rateHist, setRunSpm, ingest, decodePacket, parseCsv, slots, slotForFileName, noDataFor, updateStatus, showTab, connTest:{state:conn, found:connFound, gatt:connGatt, notify:connNotify, packet:connPacket, drop:connDrop, fail:connFail, text:() => connLines.map(connLineText).join('\n'), verdict:(id) => connVerdict(id, performance.now()), render:renderConn}, get playing(){ return playing && playing.key; }, get started(){ return started; }};
 </script>
 </body>
 </html>
