@@ -18,8 +18,8 @@
     swingMin: 120,      // °/s. The swing line never goes under this
     swingMax: 300,      // °/s. ...or over this
     swingFrac: 0.4,     // swing line = this × the shoe's typical swing peak
-    startLineL: 170,    // °/s. Left swing line from Vinay's walks (his left swings peak about 430)
-    startLineR: 150,    // °/s. Right swing line from Vinay's walks (his right swings peak about 370)
+    startLineL: 150,    // °/s. Left swing line from Vinay's walks (steady swings about 430, his first step from standing 160-168)
+    startLineR: 150,    // °/s. Right swing line from Vinay's walks (steady swings about 370, first right step 216-248)
     learn: false,       // true = keep following the wearer's last 10 swings instead of the fixed lines
     swingMinMs: 100,    // a swing shorter than this is a bump
     mergeMs: 250,       // dips under the line shorter than this stay inside one swing
@@ -33,6 +33,74 @@
     smallMinMs: 60,     // a small move shorter than this is a bump
     smallGapMs: 250,    // two small steps of the same foot at least this far apart
     laserWarnMm: 40,    // a laser floor closer than this is under the sensor's minimum range
+    // Running, from Vinay's two runs on concrete: 165-190 steps/min (each foot every
+    // 0.63-0.76 s), landings 6.8-12.4 g (about 9.5), swings about 680 °/s left and 660 right.
+    // He walks at 93-98 steps/min, landings about 3.0 g, swings about 420 left and 360 right.
+    runSpm: 130,        // steps/min, both feet. At or above this with a hard landing or a fast swing = running
+    runExitSpm: 115,    // once running, it stays running down to this
+    sureRunSpm: 155,    // steps/min. At or above this it is running whatever the landings
+    runG: 5.5,          // g. Average landing of the last 4 steps at or above this
+    runSwingL: 550,     // °/s. Left swings averaging this or faster
+    runSwingR: 500,     // °/s. Right swings averaging this or faster
+    runCapShare: 1.1,   // a swing is cut at this share of the same foot's recent stride, a safety net behind strideEndG
+    strideEndG: 6.0,    // g. A landing this hard ends the swing at the next dip under the swing line, however short.
+                        // Vinay's running strides end at 6.8-12 g and dip under 120 °/s for only 30-90 ms; he walks at about 3 g.
+    strideEndAfterMs: 250, // ...but only once the swing has lasted this long (a hit right after push-off is not a landing)
+    // Side steps, first guesses. The sideways value is the packet's push: the shoe's
+    // sideways axis (ax or ay, whichever points sideways), gravity removed. Forward walking
+    // already pushes it 0.5-2.4 g with one fixed sign per foot (Vinay), so size alone
+    // cannot tell a side step. Side steps barely swing the foot, so they come in as small steps.
+    sideG: 0.3,         // g. A small step whose sideways push reaches this is a side step (serial key 7 push100 30)
+    sideSignL: 1,       // +1 if the left shoe's sideways axis reads + when it moves right, -1 if it reads -
+    sideSignR: 1,       // same for the right shoe
+    sideWithinMs: 2500, // side steps further apart than this are not one side-stepping run
+    // Front-to-back. The Bluetooth packet has no forward axis, so a step's forward or
+    // backward direction comes from a sample's fwd value, which only USB key 2 gives.
+    fwdG: 0.3,          // g. The first forward push past this gives the step's direction (+ forward, - backward)
+    // Spin, from the packet's yaw rate. Turning around by stepping turns each shoe in bursts of
+    // about 100-130° with that foot planted for about half a second in between, so the angle
+    // keeps adding up through those pauses. The shoe's own SpinDetector cancels after 0.4 s
+    // and 3 s, which never reaches 330° when spinning by stepping.
+    spinDps: 120,       // °/s. Turning faster than this, either way, starts or keeps a turn going
+    spinDeg: 330,       // °. The first spin counts here, then every 360° more
+    spinWindowMs: 6000, // each 360 has to come within this time of the last
+    spinGapMs: 1500,    // slower than spinDps for longer than this ends the turn (a planted foot rests under a second)
+    // Dancer's pose: one foot stands flat, the other is raised behind with the knee bent so its
+    // sole or its toe points to the sky. Flip is the packet's angle between the shoe's up now and
+    // its up when flat. Walking, running and side steps never went past 48° in any saved log.
+    dancerRaiseFlip: 70,  // °. The raised foot is turned at least this far (toe to the sky is about 90)
+    dancerSoleFlip: 120,  // °. At or past this the sole faces the sky; under it, the toe points to the sky
+    dancerStandFlip: 30,  // °. The standing foot stays within this of flat
+    dancerStandGyro: 200, // °/s. The standing foot's average rotation stays under this (it is balancing, not stepping)
+    dancerHoldMs: 1000,   // both held this long before it counts as the pose
+    dancerGraceMs: 400,   // a wobble out of the pose shorter than this does not end it
+    // Stomp and jump (a hop is a jump on one foot), from landing hits and steps on each shoe.
+    // In every saved walk and run, hard hits happen, but never while the other shoe is planted
+    // and still, which is what a stomp needs.
+    landG: 2.0,           // g. A hit this hard is a landing
+    stompG: 6.0,          // g. A stomp hits at least this hard. Vinay's stomps on concrete hit 9.0-11.9 g; his steps land at
+                          // about 3 g, his hardest walking and side-step landings near 5 g
+    plantFlip: 20,        // °. The other shoe within this of its own resting angle counts as planted. A shoe can rest
+                          // tilted in its clip (Vinay's left rests at about 21°), so this is not measured from flat
+    plantGyro: 100,       // °/s. The other shoe's average rotation under this, 0.6 s before to 0.4 s after, counts as still
+    plantHitG: 1.6,       // g. ...and no hit on it this hard in that time
+    jumpPairMs: 150,      // both shoes stepping within this of each other is a jump on both feet...
+    jumpG: 5.0,           // g. ...when both land at least this hard and neither is a side step. A jump on one foot lands
+                          // this hard too. Vinay's two-foot jumps on concrete land at 8.8-9.9 g; he walks at about 3 g
+    hopRepeatMs: 1500,    // the same foot stepping again within this, with no step of the other foot between, is a jump on one foot
+    // Feet to sky, in three stages, from the sampler's first guesses (not yet tried on Vinay):
+    // 1) one foot rises slowly while the other stays down, 2) once the first is past
+    // skyStage2Flip the other rises slowly too, 3) both feet past skyFlip, held skyHoldMs.
+    skyFlip: 120,         // °. Stage 3: both shoes flipped at least this far (sole toward the sky)
+    skyHoldMs: 800,       // stage 3 held this long
+    skyStage2Flip: 70,    // °. The first foot is up at least this far before the second one's rise counts
+    skyClimbDeg: 25,      // °. A foot has to gain at least this much to count as rising
+    skySlowDps: 40,       // °/s. Rising faster than this on average is a kick, not the slow lift
+    skyGyro: 80,          // °/s. Rotation at or under this is a quiet lift
+    skyClimbMs: 400,      // the rise has to last at least this long
+    skyDownFlip: 30,      // °. In stage 1 the other foot stays within this of its own resting angle
+    skyGraceMs: 400,      // a wobble out of a stage shorter than this does not end it
+    skyWaitMs: 3000,      // after the first foot stops rising, the second has this long to start
   };
 
   const median = a => {
@@ -42,6 +110,8 @@
     return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2;
   };
   const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+  const fwdText = side => side.fwdPeak === null ? '' :
+    `, forward axis ${side.fwdPeak.toFixed(2)} g` + (side.fwdFirst ? `, first push ${side.fwdFirst > 0 ? 'forward' : 'backward'}` : '');
 
   class StepCounter {
     constructor(foot, T, onStep) {
@@ -58,6 +128,7 @@
       this.pending = [];
       this.lastSwing = null;
       this.swingTimes = [];
+      this.strides = [];
       this.moving = false;
       this.mStart = 0; this.mLast = 0; this.mPeak = 0;
       this.lastSmall = null;
@@ -65,6 +136,26 @@
       this.steps = [];
       this.floorBuf = [];
       this.noise = null;
+      this.recentSide = [];
+    }
+
+    // Sideways push during a step: the biggest size, and the sign of the first push past sideG.
+    // A side step pushes one way to start and the other way to stop, so the first push is the direction.
+    _sideOf(t0, t1) {
+      const w = this.recentSide.filter(s => s.t >= t0 && s.t <= t1);
+      let peak = 0, first = 0, fwdPeak = 0, fwdFirst = 0, hasFwd = false;
+      for (const s of w) {
+        const a = Math.abs(s.push);
+        if (a > peak) peak = a;
+        if (!first && a >= this.T.sideG) first = s.push > 0 ? 1 : -1;
+        if (Number.isFinite(s.fwd)) {
+          hasFwd = true;
+          const f = Math.abs(s.fwd);
+          if (f > fwdPeak) fwdPeak = f;
+          if (!fwdFirst && f >= this.T.fwdG) fwdFirst = s.fwd > 0 ? 1 : -1;
+        }
+      }
+      return { sidePeak: peak, sideFirst: first, fwdPeak: hasFwd ? fwdPeak : null, fwdFirst: hasFwd ? fwdFirst : 0 };
     }
 
     startLine() { return this.foot === 'L' ? this.T.startLineL : this.T.startLineR; }
@@ -87,6 +178,14 @@
     smallGyroLine() { return Math.max(this.T.smallGyro, this.noise ? this.noise.gyro * 4 : 0); }
     smallGLine() { return Math.max(this.T.smallG, this.noise ? this.noise.g * 4 : 0); }
 
+    // Longest one swing may last. Walking keeps swingCapMs; when this foot's strides
+    // get short, as in running, it shrinks so two strides never join into one swing.
+    capMs() {
+      const T = this.T;
+      if (this.strides.length < 2) return T.swingCapMs;
+      return clamp(T.runCapShare * median(this.strides), 350, T.swingCapMs);
+    }
+
     floor() { return this.floorBuf.length ? median(this.floorBuf) : null; }
     typicalPeak() { return this.peaks.length ? median(this.peaks) : null; }
     typicalHit() { return this.hits.length ? median(this.hits) : null; }
@@ -94,6 +193,10 @@
 
     push(s) {
       const T = this.T, t = s.t;
+      if (Number.isFinite(s.push)) {
+        this.recentSide.push({ t, push: s.push, fwd: s.fwd });
+        while (this.recentSide.length && this.recentSide[0].t < t - 4000) this.recentSide.shift();
+      }
       if (s.gyro < 40 && s.dist > 0 && s.dist < 400) {
         this.floorBuf.push(s.dist);
         if (this.floorBuf.length > 200) this.floorBuf.shift();
@@ -101,15 +204,18 @@
 
       if (s.gyro > T.swingMin) {
         const b = this.burst;
-        if (b && t - b.end <= T.mergeMs && t - b.start <= T.swingCapMs) {
+        if (b && !b.dipped && t - b.end <= T.mergeMs && t - b.start <= this.capMs()) {
           b.end = t; b.peak = Math.max(b.peak, s.gyro); b.hit = Math.max(b.hit, s.g);
           if (s.dist < 400) b.maxDist = Math.max(b.maxDist, s.dist);
+          if (s.g >= T.strideEndG && t - b.start >= T.strideEndAfterMs) b.landed = true;
         } else {
           if (b) this.pending.push(b);
           this.burst = { start: t, end: t, peak: s.gyro, hit: s.g, maxDist: s.dist < 400 ? s.dist : 0 };
         }
       } else if (this.burst) {
         this.burst.hit = Math.max(this.burst.hit, s.g);
+        if (s.g >= T.strideEndG && t - this.burst.start >= T.strideEndAfterMs) this.burst.landed = true;
+        if (this.burst.landed) this.burst.dipped = true;
         if (t - this.burst.end > T.mergeMs) { this.pending.push(this.burst); this.burst = null; }
       }
       for (const p of this.pending) if (t <= p.end + T.heelWithinMs) p.hit = Math.max(p.hit, s.g);
@@ -128,7 +234,15 @@
           this.lastSmall = this.mStart;
         }
       }
-      while (this.small.length && t > this.small[0].s1 + 1700) this._small(this.small.shift());
+      while (this.small.length && this._smallSettled(this.small[0], t)) this._small(this.small.shift());
+    }
+
+    // A small step can be decided once no swing that could overlap it is still open.
+    _smallSettled(c, t) {
+      const edge = c.s1 + 100;
+      if (t <= edge) return false;
+      if (this.burst && this.burst.start <= edge) return false;
+      return !this.pending.some(p => p.start <= edge);
     }
 
     flush() {
@@ -146,6 +260,10 @@
       if (b.peak < line) return;
       if (b.hit < T.heelG) return;
       if (this.lastSwing !== null && b.start - this.lastSwing < T.sameFootMs) return;
+      if (this.lastSwing !== null && b.start - this.lastSwing <= 2000) {
+        this.strides.push(b.start - this.lastSwing);
+        if (this.strides.length > 4) this.strides.shift();
+      } else this.strides = [];
       this.lastSwing = b.start;
       this.swingTimes.push(b.start);
       this.hits.push(b.hit);
@@ -153,12 +271,21 @@
       const fl = this.floor();
       const lift = fl !== null && b.maxDist ? b.maxDist - fl : null;
       if (lift !== null) { this.lifts.push(lift); if (this.lifts.length > 10) this.lifts.shift(); }
-      this._emit({ t: b.start, kind: 'walk', why: `swing ${Math.round(b.peak)} °/s over the ${Math.round(line)} °/s line, landed at ${b.hit.toFixed(2)} g` });
+      const side = this._sideOf(b.start - 100, b.end + T.heelWithinMs);
+      this._emit(Object.assign({ t: b.start, kind: 'walk', peak: b.peak, hit: b.hit, fb: side.fwdFirst,
+        why: `swing ${Math.round(b.peak)} °/s over the ${Math.round(line)} °/s line, landed at ${b.hit.toFixed(2)} g, sideways ${side.sidePeak.toFixed(2)} g` + fwdText(side) }, side));
     }
 
     _small(c) {
       if (this.swingTimes.some(x => x >= c.s0 - 400 && x <= c.s1 + 100)) return;
-      this._emit({ t: c.s0, kind: 'small', why: `moved for ${Math.round(c.s1 - c.s0)} ms and landed at ${c.peak.toFixed(2)} g` });
+      const side = this._sideOf(c.s0 - 100, c.s1 + 100);
+      // With a forward axis (USB), a step that pushes more forward or back than sideways is not a side step.
+      const moreForward = side.fwdPeak !== null && side.fwdPeak > side.sidePeak;
+      const sideways = side.sidePeak >= this.T.sideG && !moreForward;
+      const dir = sideways ? side.sideFirst * (this.foot === 'L' ? this.T.sideSignL : this.T.sideSignR) : 0;
+      this._emit(Object.assign({ t: c.s0, kind: sideways ? 'side' : 'small', hit: c.peak, dir, fb: sideways ? 0 : side.fwdFirst,
+        why: `moved for ${Math.round(c.s1 - c.s0)} ms, landed at ${c.peak.toFixed(2)} g, sideways ${side.sidePeak.toFixed(2)} g` +
+             (sideways ? `, first push ${side.sideFirst > 0 ? '+' : '-'} so ${dir > 0 ? 'right' : 'left'}` : '') + fwdText(side) }, side));
     }
 
     _emit(step) {
@@ -176,6 +303,424 @@
     }
   }
 
+  // Adds up the yaw rate into a turn angle and counts every full turn. A turn starts when
+  // yaw passes spinDps either way and starts over if it changes direction. The angle keeps
+  // adding up through a continuous spin, and a spin counts each time it passes spinDeg,
+  // spinDeg + 360, spinDeg + 720 and so on (one 360 each, with the shoe's 30° of slack).
+  // Each of those turns has to come within spinWindowMs of the last one, and slower than
+  // the line for spinGapMs ends the turn.
+  class SpinTracker {
+    constructor(foot, T, onSpin) {
+      this.foot = foot;
+      this.T = Object.assign({}, DEFAULTS, T || {});
+      this.onSpin = onSpin || (() => {});
+      this.spins = [];
+      this.lastT = null;
+      this._reset();
+    }
+    _reset() { this.turning = false; this.angle = 0; this.start = 0; this.lastMark = 0; this.lastFast = 0; this.peak = 0; this.inTurn = 0; }
+    nextAt() { return this.T.spinDeg + 360 * this.inTurn; }
+    push(s) {
+      const T = this.T, t = s.t, yaw = Number.isFinite(s.yaw) ? s.yaw : 0;
+      const dt = this.lastT === null ? 0 : clamp((t - this.lastT) / 1000, 0, 0.25);
+      this.lastT = t;
+      if (Math.abs(yaw) > T.spinDps) {
+        if (this.turning && this.angle * yaw < 0) this._reset();
+        if (!this.turning) { this.turning = true; this.start = t; this.lastMark = t; this.angle = 0; this.peak = 0; this.inTurn = 0; }
+        this.lastFast = t;
+      }
+      if (this.turning) {
+        this.angle += yaw * dt;
+        this.peak = Math.max(this.peak, Math.abs(yaw));
+        if (t - this.lastFast > T.spinGapMs || t - this.lastMark > T.spinWindowMs) { this._reset(); return 0; }
+        while (Math.abs(this.angle) >= this.nextAt()) {
+          this.inTurn++;
+          const spin = { t, foot: this.foot, dir: this.angle > 0 ? 1 : -1, angle: this.angle, inTurn: this.inTurn,
+                         ms: t - this.lastMark, totalMs: t - this.start, peak: this.peak };
+          this.lastMark = t;
+          this.spins.push(spin);
+          this.onSpin(spin);
+        }
+      }
+      return this.angle;
+    }
+  }
+
+  // Dancer's pose from both shoes: one foot raised (flip past dancerRaiseFlip), the other standing
+  // flat and calm, held for dancerHoldMs. Reports when a hold starts and ends, how long it lasted,
+  // whether the sole or the toe pointed to the sky, and how much the standing foot wobbled.
+  class DancerTracker {
+    constructor(T, onEvent) {
+      this.T = Object.assign({}, DEFAULTS, T || {});
+      this.onEvent = onEvent || (() => {});
+      this.restFlip = new RestFlip();
+      this.last = { L: null, R: null };
+      this.gyros = { L: [], R: [] };
+      this.cand = null;
+      this.active = null;
+      this.holds = [];
+      this.block = null;   // optional () => true while another movement owns the raised foot
+    }
+    _calm(foot, t) {
+      const g = this.gyros[foot].filter(x => x.t >= t - 300);
+      return g.length ? g.reduce((a, x) => a + x.v, 0) / g.length : 0;
+    }
+    _candidate(t) {
+      const T = this.T;
+      if (this.block && this.block(t)) return null;
+      for (const raised of ['L', 'R']) {
+        const stand = raised === 'L' ? 'R' : 'L';
+        const r = this.last[raised], s = this.last[stand];
+        if (!r || !s || t - r.t > 500 || t - s.t > 500) continue;
+        if (!Number.isFinite(r.flip) || !Number.isFinite(s.flip)) continue;
+        if (r.flip >= T.dancerRaiseFlip && this.restFlip.off(stand, s.flip) <= T.dancerStandFlip && this._calm(stand, t) <= T.dancerStandGyro)
+          return { raised, stand, flip: r.flip, pitch: r.pitch, roll: s.roll };
+      }
+      return null;
+    }
+    push(foot, s) {
+      this.restFlip.push(foot, s);
+      this.last[foot] = s;
+      this.gyros[foot].push({ t: s.t, v: s.gyro || 0 });
+      while (this.gyros[foot].length && this.gyros[foot][0].t < s.t - 1000) this.gyros[foot].shift();
+      this.update(s.t);
+    }
+    update(t) {
+      const T = this.T, c = this._candidate(t);
+      const a = this.active;
+      if (a) {
+        if (c && c.raised === a.raised) {
+          a.lastOk = t;
+          a.maxFlip = Math.max(a.maxFlip, c.flip);
+          if (Number.isFinite(c.roll)) { a.rollMin = Math.min(a.rollMin, c.roll); a.rollMax = Math.max(a.rollMax, c.roll); }
+        } else if (t - a.lastOk > T.dancerGraceMs) {
+          a.end = a.lastOk;
+          a.heldMs = a.lastOk - a.since;
+          a.kind = a.maxFlip >= T.dancerSoleFlip ? 'sole' : 'toe';
+          this.holds.push(a);
+          this.active = null;
+          this.cand = null;
+          this.onEvent('end', a);
+        }
+        return;
+      }
+      if (!c) { this.cand = null; return; }
+      if (!this.cand || this.cand.raised !== c.raised) this.cand = { raised: c.raised, since: t };
+      if (t - this.cand.since >= T.dancerHoldMs) {
+        this.active = { raised: c.raised, stand: c.stand, since: this.cand.since, lastOk: t, maxFlip: c.flip,
+                        kind: c.flip >= T.dancerSoleFlip ? 'sole' : 'toe',
+                        rollMin: Number.isFinite(c.roll) ? c.roll : 0, rollMax: Number.isFinite(c.roll) ? c.roll : 0 };
+        this.onEvent('start', this.active);
+      }
+    }
+    // What to show right now: in the pose, getting into it, or nothing.
+    now(t) {
+      if (this.active) return Object.assign({ state: 'pose', heldMs: t - this.active.since }, this.active,
+        { kind: this.active.maxFlip >= this.T.dancerSoleFlip ? 'sole' : 'toe' });
+      if (this.cand) return { state: 'getting', raised: this.cand.raised, heldMs: t - this.cand.since };
+      return { state: 'none' };
+    }
+  }
+
+  // Feet to sky from both shoes' flip. Stage 1: one foot rises slowly (skyClimbDeg or more, no
+  // faster than skySlowDps, quiet gyro) while the other stays near its resting angle. Stage 2: that
+  // foot is past skyStage2Flip and the other rises slowly too. Stage 3: both past skyFlip for
+  // skyHoldMs. A stage holds while its feet stay up, through wobbles shorter than skyGraceMs;
+  // stage 1 ends if the second foot has not started skyWaitMs after the first stopped rising.
+  // A rise ends 0.8 s after the foot stops climbing, so a fast raise and a hold is not a slow rise.
+  // segs is the stage history; holds are the stage-3 holds.
+  class SkyTracker {
+    constructor(T, onEvent) {
+      this.T = Object.assign({}, DEFAULTS, T || {});
+      this.onEvent = onEvent || (() => {});
+      this.restFlip = new RestFlip();
+      const blank = () => ({ t: -1e9, flip: 0, gyro: 0, prev: null, climbSince: 0, climbFrom: 0, top: 0, topT: 0, lastRiseT: -1e9, highSince: 0 });
+      this.f = { L: blank(), R: blank() };
+      this.stage = 0; this.lead = null; this.lastOk = 0;
+      this.segs = []; this.holds = []; this.hold = null;
+    }
+    push(foot, s) {
+      if (!Number.isFinite(s.flip)) return;
+      const T = this.T, f = this.f[foot], flip = s.flip, gyro = s.gyro || 0;
+      this.restFlip.push(foot, s);
+      if (flip >= T.skyFlip) { if (!f.highSince) f.highSince = s.t; } else f.highSince = 0;
+      const prev = f.prev === null ? flip : f.prev;
+      // More than 8° between two packets with a quiet gyro is a dropout or a reset, never a slow lift.
+      if (gyro > T.skyGyro || flip - prev > 8) f.climbSince = 0;
+      else if (f.climbSince && flip > f.top) { f.top = flip; f.topT = s.t; }
+      else if (!f.climbSince && flip > prev) Object.assign(f, { climbSince: s.t, climbFrom: prev, top: flip, topT: s.t });
+      if (f.climbSince && (flip + 12 < f.top || s.t - f.topT > 800)) f.climbSince = 0;
+      if (this._climbing(foot, s.t)) f.lastRiseT = s.t;
+      Object.assign(f, { prev: flip, flip, gyro, t: s.t });
+      this._update(s.t);
+    }
+    _climbing(foot, t) {
+      const T = this.T, f = this.f[foot];
+      if (!f.climbSince || t - f.climbSince < T.skyClimbMs) return false;
+      const rise = f.flip - f.climbFrom;
+      return rise >= T.skyClimbDeg && rise / ((t - f.climbSince) / 1000) <= T.skySlowDps && f.gyro <= T.skyGyro;
+    }
+    _off(foot) { return this.restFlip.off(foot, this.f[foot].flip); }
+    _raw(t) {
+      const T = this.T, A = this.f.L, B = this.f.R;
+      if (t - A.t > 600 || t - B.t > 600) return { stage: 0 };
+      const high = f => f.highSince && t - f.highSince >= T.skyHoldMs;
+      if (high(A) && high(B)) return { stage: 3 };
+      for (const [lead, other] of [['L', 'R'], ['R', 'L']]) {
+        if (this.f[lead].flip >= T.skyStage2Flip && this._climbing(other, t)) return { stage: 2, lead };
+      }
+      for (const [lead, other] of [['L', 'R'], ['R', 'L']]) {
+        if (this._climbing(lead, t) && this._off(other) <= T.skyDownFlip && this.f[other].gyro <= T.skyGyro) return { stage: 1, lead };
+      }
+      return { stage: 0 };
+    }
+    _keep(t) {
+      const T = this.T, A = this.f.L, B = this.f.R;
+      if (this.stage === 3) return A.flip >= T.skyFlip - 15 && B.flip >= T.skyFlip - 15;
+      const other = this.lead === 'L' ? 'R' : 'L';
+      if (this.stage === 2) return this.f[this.lead].flip >= T.skyStage2Flip - 10 && this._off(other) >= T.skyClimbDeg;
+      return this._off(this.lead) >= T.skyClimbDeg && t - this.f[this.lead].lastRiseT <= T.skyWaitMs;
+    }
+    _set(stage, lead, t) {
+      const prev = this.stage, seg = this.segs[this.segs.length - 1];
+      // Stage 3 starts when both feet passed skyFlip (it is confirmed skyHoldMs later); a stage that
+      // ends, ends at the last moment it still held.
+      const at = stage === 3 ? Math.max(this.f.L.highSince, this.f.R.highSince) : stage < prev ? this.lastOk : t;
+      if (prev > 0 && seg && seg.to === null) seg.to = at;
+      let ended = null;
+      if (prev === 3 && this.hold) {
+        ended = Object.assign(this.hold, { end: this.lastOk, heldMs: this.lastOk - this.hold.since });
+        this.holds.push(ended); this.hold = null;
+      }
+      this.stage = stage; this.lead = stage === 3 ? this.lead : lead;
+      if (stage > 0) this.segs.push({ stage, lead: this.lead, from: at, to: null });
+      if (stage === 3) this.hold = { since: Math.max(this.f.L.highSince, this.f.R.highSince), maxL: this.f.L.flip, maxR: this.f.R.flip };
+      this.onEvent({ stage, prev, lead: this.lead, t, flipL: this.f.L.flip, flipR: this.f.R.flip, ended });
+    }
+    _update(t) {
+      const r = this._raw(t);
+      if (r.stage > this.stage) { this._set(r.stage, r.lead, t); this.lastOk = t; }
+      else if (this.stage > 0 && (r.stage === this.stage || this._keep(t))) this.lastOk = t;
+      else if (this.stage > 0 && t - this.lastOk > this.T.skyGraceMs) this._set(r.stage, r.lead, t);
+      if (this.hold) { this.hold.maxL = Math.max(this.hold.maxL, this.f.L.flip); this.hold.maxR = Math.max(this.hold.maxR, this.f.R.flip); }
+    }
+    now(t) {
+      return { stage: this.stage, lead: this.lead, flipL: this.f.L.flip, flipR: this.f.R.flip,
+               heldMs: this.hold ? t - this.hold.since : 0, since: this.stage ? this.segs[this.segs.length - 1].from : null };
+    }
+  }
+
+  // Each shoe's resting angle: its median flip while both shoes have been still for 0.6 s
+  // (both feet on the floor). A shoe tilted in its clip rests away from 0. Angles over 45°
+  // are never a resting foot, so a foot held up still does not become the rest.
+  class RestFlip {
+    constructor() { this.rest = { L: null, R: null }; this.since = { L: null, R: null }; this.flips = { L: [], R: [] }; }
+    push(foot, s) {
+      const still = (s.gyro || 0) <= 30 && Math.abs((s.g || 1) - 1) <= 0.15 && Number.isFinite(s.flip);
+      if (!still) { this.since[foot] = null; this.flips[foot] = []; return; }
+      if (this.since[foot] === null) this.since[foot] = s.t;
+      const f = this.flips[foot];
+      f.push({ t: s.t, v: s.flip });
+      while (f.length && f[0].t < s.t - 1500) f.shift();
+      const other = foot === 'L' ? 'R' : 'L';
+      if (this.since[other] !== null && s.t - this.since[foot] >= 600 && s.t - this.since[other] >= 600) {
+        for (const x of ['L', 'R']) {
+          const m = median(this.flips[x].map(y => y.v));
+          if (this.flips[x].length && m <= 45) this.rest[x] = m;
+        }
+      }
+    }
+    // How far a flip reading is from that shoe's resting angle (from flat until a rest is known).
+    off(foot, flip) { const r = this.rest[foot]; return r === null ? flip : Math.abs(flip - r); }
+  }
+
+  // Stomps and jumps. Stomps come from landing hits; jumps from the steps the StepCounters find,
+  // because one walking step can hit a shoe twice and one foot's landing jolts the other shoe too.
+  //   stomp: a hit of stompG or more while the other shoe stays planted (near its resting angle,
+  //          still, no hit) from 0.6 s before to 0.4 s after
+  //   jump on both feet: both shoes step within jumpPairMs of each other
+  //   jump on one foot (a hop): the same foot steps again within hopRepeatMs with no step of the
+  //          other foot between, while the other shoe is not planted (that confirms the first one too)
+  // A hop and a jump are the same movement: both are kind 'jump', foot 'both', 'L' or 'R'.
+  // The steps a stomp or jump is made of get step.move = 'stomp' or 'jump', so walking
+  // (classify) leaves them out.
+  class HopStompTracker {
+    constructor(T, onEvent) {
+      this.T = Object.assign({}, DEFAULTS, T || {});
+      this.onEvent = onEvent || (() => {});
+      this.restFlip = new RestFlip();
+      this.hist = { L: [], R: [] };
+      this.hit = { L: null, R: null };
+      this.lastLand = { L: -1e9, R: -1e9 };
+      this.hits = [];
+      this.stepQ = [];
+      this.seen = [];
+      this.lastStep = null;
+      this.events = [];
+    }
+    _now() {
+      const l = this.hist.L, r = this.hist.R;
+      return Math.max(l.length ? l[l.length - 1].t : 0, r.length ? r[r.length - 1].t : 0);
+    }
+    push(foot, s) {
+      const T = this.T, h = this.hist[foot];
+      this.restFlip.push(foot, s);
+      h.push(s);
+      while (h.length && h[0].t < s.t - 5000) h.shift();
+      const cur = this.hit[foot];
+      if (s.g >= T.landG) {
+        if (!cur) this.hit[foot] = { t: s.t, g: s.g, start: s.t };
+        else if (s.g > cur.g) { cur.g = s.g; cur.t = s.t; }
+      } else if (cur && (s.g < T.landG * 0.75 || s.t - cur.start > 200)) {
+        this.hit[foot] = null;
+        if (cur.t - this.lastLand[foot] >= 250) { this.lastLand[foot] = cur.t; this.hits.push({ foot, t: cur.t, g: cur.g }); }
+      }
+      this._run(this._now());
+    }
+    // Feed every step a StepCounter emits (both feet).
+    step(st) {
+      this.stepQ.push(st); this.stepQ.sort((a, b) => a.t - b.t);
+      this.seen.push(st);
+      while (this.seen.length && this.seen[0].t < st.t - 5000) this.seen.shift();
+    }
+    flush() { this._run(Infinity); }
+    _run(now) {
+      while (this.hits.length && now - this.hits[0].t >= 450) this._stomp(this.hits.shift());
+      while (this.stepQ.length && now - this.stepQ[0].t >= 1600) this._step(this.stepQ.shift());
+    }
+    _window(foot, t0, t1) { return this.hist[foot].filter(s => s.t >= t0 && s.t <= t1); }
+    _other(foot, t0, t1) {
+      const other = foot === 'L' ? 'R' : 'L';
+      const w = this._window(other, t0, t1);
+      const flips = w.map(s => s.flip).filter(Number.isFinite).map(f => this.restFlip.off(other, f));
+      return { n: w.length, flip: flips.length ? Math.max(...flips) : 0,
+               gyro: w.length ? w.reduce((a, s) => a + (s.gyro || 0), 0) / w.length : 0,
+               hit: w.length ? Math.max(...w.map(s => s.g || 0)) : 0 };
+    }
+    // The foot stood on the floor for 150 ms or more between t0 and t1: near its resting angle, gyro under 60 °/s.
+    _touchedDown(foot, t0, t1) {
+      let since = null;
+      for (const x of this.hist[foot]) {
+        if (x.t <= t0 || x.t >= t1) continue;
+        const down = (x.gyro || 0) < 60 && Number.isFinite(x.flip) && this.restFlip.off(foot, x.flip) <= this.T.plantFlip;
+        if (!down) { since = null; continue; }
+        if (since === null) since = x.t;
+        if (x.t - since >= 150) return true;
+      }
+      return false;
+    }
+    _planted(o) { const T = this.T; return o.n > 0 && o.flip <= T.plantFlip && o.gyro < T.plantGyro && o.hit < T.plantHitG; }
+    _emit(kind, foot, t, g, why) { const e = { kind, foot, t, g, why }; this.events.push(e); this.onEvent(e); }
+    _stomp(h) {
+      if (h.g < this.T.stompG) return;
+      const o = this._other(h.foot, h.t - 600, h.t + 400);
+      if (!this._planted(o)) return;
+      // The knee lift before a stomp can log a step too (Vinay's came 0.7 s before the hit).
+      for (const st of this.stepQ) if (st.foot === h.foot && st.t >= h.t - 800 && st.t <= h.t + 300) st.move = 'stomp';
+      this._emit('stomp', h.foot, h.t, h.g,
+        `${h.g.toFixed(1)} g while the other shoe stayed planted (${Math.round(o.flip)}° off its resting angle, ${Math.round(o.gyro)} °/s, hit ${o.hit.toFixed(1)} g)`);
+    }
+    _step(st) {
+      if (st.used || st.move === 'stomp') return;
+      const T = this.T, other = st.foot === 'L' ? 'R' : 'L';
+      const hard = x => x.kind !== 'side' && (x.hit || 0) >= T.jumpG;
+      const pair = hard(st) && this.stepQ.find(p => p.foot === other && !p.used && Math.abs(p.t - st.t) <= T.jumpPairMs && hard(p));
+      if (pair) {
+        pair.used = true; st.used = true; pair.move = st.move = 'jump';
+        this._emit('jump', 'both', Math.min(st.t, pair.t), Math.max(st.hit || 0, pair.hit || 0),
+          `on both feet: both shoes stepped ${Math.round(Math.abs(st.t - pair.t))} ms apart, landing ${(st.hit || 0).toFixed(1)} g and ${(pair.hit || 0).toFixed(1)} g`);
+        this.lastStep = null;
+        return;
+      }
+      const prev = this.lastStep;
+      if (prev && st.t < prev.t) return;
+      // A soft step of a foot that never stood on the floor (the raised foot, jolted by the jumping
+      // one) does not end a run of one-foot jumps. A walking foot stands, so it still does.
+      if (prev && st.foot !== prev.foot && (st.hit || 0) < T.landG && !this._touchedDown(st.foot, prev.t, st.t + 1000)) return;
+      // The other foot coming down between the two is walking, not a jump on one foot: a step of it
+      // landing at landG or more (whenever it arrived), or a stand near its resting angle with a
+      // quiet gyro. A raised foot jolted by the jumping one can log a soft step, so that alone does
+      // not count. Both landings have to be as hard as a jump's.
+      const between = prev && (this.seen.some(x => x.foot !== st.foot && x.t > prev.t && x.t < st.t && (x.hit || 0) >= T.landG)
+        || this._touchedDown(st.foot === 'L' ? 'R' : 'L', prev.t, st.t));
+      const hard1 = x => (x.hit || 0) >= T.jumpG;
+      // Only between the two steps of the same foot: in side steps the other foot stays planted there.
+      const o = this._other(st.foot, prev ? prev.t : st.t - 600, st.t);
+      const repeat = prev && prev.foot === st.foot && !between && hard1(st) && hard1(prev) && st.t - prev.t <= T.hopRepeatMs && o.n > 0 && !this._planted(o);
+      if (repeat) {
+        prev.step.move = st.move = 'jump';
+        if (!prev.counted) { prev.counted = true; this._emit('jump', prev.foot, prev.t, prev.hit || 0, `on one foot: landing ${(prev.hit || 0).toFixed(1)} g, confirmed by the next one`); }
+        this._emit('jump', st.foot, st.t, st.hit || 0,
+          `on one foot: landing ${(st.hit || 0).toFixed(1)} g, ${Math.round(st.t - prev.t)} ms after the last, the other shoe off the floor (${Math.round(o.flip)}° off its resting angle, ${Math.round(o.gyro)} °/s)`);
+      }
+      this.lastStep = { foot: st.foot, t: st.t, hit: st.hit, counted: repeat, step: st };
+    }
+  }
+
+  // Walking, running, or standing still from both shoes' recent steps.
+  // now: same clock as the step times. wasRunning keeps a run going down to runExitSpm.
+  // Cadence is measured per foot (the same foot from one step to its next), then
+  // doubled for both feet. Gaps between the two feet are uneven, and two feet
+  // shuffling at once would otherwise read as hundreds of steps/min.
+  // feetLive: how many shoes are sending. With both, walking needs steps from both feet, so the
+  // lift and slam of a stomp, or a shuffle on one foot, is not walking.
+  function classify(steps, now, T, wasRunning, feetLive) {
+    T = Object.assign({}, DEFAULTS, T || {});
+    // A pair that will be a jump on both feet is not walking, even before the jump is decided.
+    const jumpy = s => s.kind !== 'side' && (s.hit || 0) >= T.jumpG;
+    steps = steps.filter(s => !s.move && !(jumpy(s) && steps.some(o => o.foot !== s.foot && jumpy(o) && Math.abs(o.t - s.t) <= T.jumpPairMs)));
+    const recent = steps.filter(s => s.t >= now - 3500);
+    if (recent.length < 2) return { state: 'still', recent: recent.length };
+    if ((feetLive === undefined || feetLive >= 2) && !(recent.some(s => s.foot === 'L') && recent.some(s => s.foot === 'R')))
+      return { state: 'still', recent: recent.length, oneFoot: true };
+    const last = steps.filter(s => s.t >= now - 6000).sort((a, b) => a.t - b.t);
+    const strides = [];
+    for (const foot of ['L', 'R']) {
+      const mine = last.filter(s => s.foot === foot);
+      for (let i = 1; i < mine.length; i++) { const g = mine[i].t - mine[i - 1].t; if (g >= 250 && g <= 2000) strides.push(g); }
+    }
+    const spm = strides.length ? Math.round(120000 / median(strides)) : 0;
+    const walks = last.filter(s => s.kind === 'walk').slice(-4);
+    const walkStrides = [];
+    for (const foot of ['L', 'R']) {
+      const mine = last.filter(s => s.foot === foot && s.kind === 'walk');
+      for (let i = 1; i < mine.length; i++) { const g = mine[i].t - mine[i - 1].t; if (g >= 250 && g <= 2000) walkStrides.push(g); }
+    }
+    const hits = walks.map(s => s.hit).filter(Number.isFinite);
+    const avgHit = hits.length ? hits.reduce((a, b) => a + b, 0) / hits.length : 0;
+    const ratios = walks.filter(s => Number.isFinite(s.peak)).map(s => s.peak / (s.foot === 'L' ? T.runSwingL : T.runSwingR));
+    const swingShare = ratios.length ? ratios.reduce((a, b) => a + b, 0) / ratios.length : 0;
+    const tail = last.slice(-6);
+    let turns = 0;
+    for (let i = 1; i < tail.length; i++) if (tail[i].foot !== tail[i - 1].foot) turns++;
+    // Running needs real swings: at least 2 same-foot strides of walking-swing steps.
+    const runSpmNow = walkStrides.length >= 2 ? Math.round(120000 / median(walkStrides)) : 0;
+    const hard = avgHit >= T.runG, swift = swingShare >= 1;
+    // A run takes turns: the foot changes at least twice in the last 4 swings. Hopping on one foot has a running pace too.
+    let alternations = 0;
+    for (let i = 1; i < walks.length; i++) if (walks[i].foot !== walks[i - 1].foot) alternations++;
+    const bothFeet = alternations >= 2;
+    let reason = '';
+    let run = false;
+    if (!bothFeet) { /* one foot only: not a run */ }
+    else if (runSpmNow >= T.runSpm && (hard || swift)) {
+      run = true;
+      reason = [hard ? `landings ${avgHit.toFixed(1)} g` : '', swift ? `swings ${Math.round(swingShare * 100)}% of the run speed` : ''].filter(Boolean).join(' and ');
+    } else if (runSpmNow >= T.sureRunSpm) { run = true; reason = `${runSpmNow} steps/min is at or over ${T.sureRunSpm}`; }
+    else if (wasRunning && runSpmNow >= T.runExitSpm) { run = true; reason = `still ${runSpmNow} steps/min, running until under ${T.runExitSpm}`; }
+    else if (runSpmNow >= T.runSpm) reason = `fast steps, but landings ${avgHit.toFixed(1)} g and swings ${Math.round(swingShare * 100)}% of the run speed, so still walking`;
+    const base = { spm, avgHit, swingShare, turns, pairs: Math.max(0, tail.length - 1), recent: recent.length, reason };
+    if (run) return Object.assign(base, { state: 'run' });
+    // Side stepping: the last two steps are side steps, from both feet or the same foot,
+    // no further apart than sideWithinMs, with no walking swing after them.
+    const lastTwo = last.slice(-2);
+    if (lastTwo.length === 2 && lastTwo.every(s => s.kind === 'side') && lastTwo[1].t - lastTwo[0].t <= T.sideWithinMs) {
+      const dir = lastTwo[1].dir;
+      return Object.assign(base, { state: 'side', dir, reason: `last two steps were side steps, the latest ${dir > 0 ? 'to the right' : 'to the left'}` });
+    }
+    return Object.assign(base, { state: 'walk' });
+  }
+
   // One line of a sampler log: "  12.34  L  BT  L,state,spins,push,steps,stepMs,pitch,roll,peakG,yaw,gyro,flags,..."
   function parseLog(text) {
     const out = { L: [], R: [] };
@@ -188,12 +733,13 @@
       if (n.length < 18 || n.slice(0, 18).some(v => !Number.isFinite(v))) continue;
       const t = parseFloat(p[0]) * 1000;
       if (t0 === null) t0 = t;
-      out[p[1]].push({ t: t - t0, steps: n[3], pitch: n[5], g: n[7] / 16, gyro: n[9] * 8, flags: n[10], dist: n[16] });
+      out[p[1]].push({ t: t - t0, spins: n[1], push: n[2] / 20, steps: n[3], pitch: n[5], roll: n[6], g: n[7] / 16, yaw: n[8], gyro: n[9] * 8, flags: n[10], dist: n[16],
+                       event: n[11], events: n[12], flip: Number.isFinite(n[18]) ? n[18] : undefined });
     }
     return out;
   }
 
-  const api = { StepCounter, DEFAULTS, parseLog, median };
+  const api = { StepCounter, SpinTracker, DancerTracker, HopStompTracker, SkyTracker, DEFAULTS, parseLog, median, classify };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Steps = api;
 })(typeof window !== 'undefined' ? window : this);

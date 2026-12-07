@@ -40,6 +40,8 @@ h2{margin:0 0 8px;font-size:15px;display:flex;align-items:center;gap:8px}
 #calText{font-size:15px;font-weight:600;margin-top:8px}
 canvas{width:100%;display:block;background:#0a0c10;border-radius:8px;margin-top:8px}
 #gyroCv{height:220px} #laserCv{height:150px}
+canvas.small{height:150px}
+select,input[type=text]{background:#252a35;color:var(--text);border:1px solid var(--line);border-radius:8px;padding:6px 10px;font:inherit}
 .legend{display:flex;flex-wrap:wrap;gap:14px;color:var(--mute);font-size:12px;margin-top:6px}
 .fields{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:10px 18px}
 .field{display:grid;grid-template-columns:1fr auto;gap:2px 8px;align-items:center}
@@ -53,7 +55,29 @@ td.L{color:var(--L)} td.R{color:var(--R)}
 .drop{outline:2px dashed var(--ok);outline-offset:-6px}
 .label{font-size:12px;color:var(--mute);text-transform:uppercase;letter-spacing:.08em;margin-bottom:4px}
 .nowMove{font-size:38px;font-weight:750;letter-spacing:.01em}
-.nowMove.walk{color:var(--ok)} .nowMove.run{color:var(--bad)} .nowMove.still{color:var(--text)} .nowMove.off{color:var(--mute)}
+.spinBig{display:flex;gap:28px;align-items:baseline;margin:2px 0 10px;flex-wrap:wrap}
+.spinBig div{display:flex;flex-direction:column}
+.spinBig b{font-size:44px;font-weight:750;line-height:1;font-variant-numeric:tabular-nums}
+.nowMove.dancer{color:#f2c94c} .nowMove.hop{color:#ff7ad9}
+.nowMove.sky{color:#8fd8ff} .nowMove.spin{color:#6f95ff}
+.tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(136px,1fr));gap:10px;margin:6px 0 10px}
+.tile{--c:#8d95a8;border:1px solid var(--line);border-radius:12px;padding:10px 12px;background:#12151b;display:flex;flex-direction:column;gap:1px;transition:background .25s,border-color .25s,box-shadow .25s}
+.tile .ic{width:26px;height:26px;color:var(--c);opacity:.5;margin-bottom:2px}
+.tile .ic svg{width:100%;height:100%;display:block}
+.tile .nm{font-weight:650;font-size:14px}
+.tile .st{font-size:11px;font-weight:700;color:var(--c);min-height:15px;text-transform:uppercase;letter-spacing:.07em}
+.tile .ct{font-size:30px;font-weight:750;line-height:1.05;font-variant-numeric:tabular-nums}
+.tile .sub{color:var(--mute);font-size:12px;min-height:16px}
+.tile.on{border-color:var(--c);background:color-mix(in srgb,var(--c) 15%,#12151b);box-shadow:0 0 0 1px var(--c),0 0 18px color-mix(in srgb,var(--c) 40%,transparent)}
+.tile.on .ic{opacity:1}
+.tile.flash{animation:tileFlash .7s ease-out}
+@keyframes tileFlash{from{transform:scale(1.05)}to{transform:scale(1)}}
+#tlCv{height:280px}
+.skySteps{display:flex;gap:8px;margin:2px 0 10px;flex-wrap:wrap}
+.skySteps div{flex:1;min-width:180px;border:1px solid var(--line);border-radius:10px;padding:8px 10px;color:var(--mute);font-size:13px}
+.skySteps div b{display:block;font-size:15px;color:var(--text)}
+.skySteps div.on{border-color:#8fd8ff;background:color-mix(in srgb,#8fd8ff 14%,transparent);color:var(--text)}
+.nowMove.walk{color:var(--ok)} .nowMove.run{color:var(--bad)} .nowMove.still{color:var(--text)} .nowMove.off{color:var(--mute)} .nowMove.side{color:var(--accent)}
 </style>
 </head>
 <body>
@@ -74,16 +98,24 @@ td.L{color:var(--L)} td.R{color:var(--R)}
     <div class="help" id="nowWhy">Connect the left and right shoes.</div>
   </section>
 
+  <section class="panel full" id="allPanel">
+    <h2>All movements <span class="help" style="margin:0 0 0 auto">Lit while it is happening; a spin, stomp or jump stays lit 2.5 s. Counts since connecting.</span>
+      <select id="tlSpan" title="How much time the timeline shows"><option value="30000">Last 30 s</option><option value="60000" selected>Last 1 min</option><option value="300000">Last 5 min</option><option value="0">Since connecting</option></select></h2>
+    <div class="tiles" id="tiles"></div>
+    <canvas id="tlCv"></canvas>
+    <div class="legend"><span>One lane per movement. Bars: walking, running, side stepping (the tiles count those of 1 s or longer), the dancer's pose (letter = the raised foot) and feet to sky (brighter for each stage; the number is the stage). Dots: each spin, stomp and jump, with the shoe inside: L left, R right, B both feet. The right edge is now. A checked log shows here too.</span></div>
+  </section>
+
   <section class="panel full">
     <h2>How a step is counted</h2>
-    <p class="help" style="margin:0">Calibrated to Vinay's two walks across a concrete room. Each shoe counts its own steps from the gyro board. A <b>walking step</b> is one swing over that shoe's swing line (left 170 °/s, right 150 °/s), followed by a landing of at least 1.3 g. A <b>small step</b>, like a side step, is a short move that lands at 1.3 g or more and then stays still. <b>Walking</b> means at least 2 steps in the last 3.5 s. The laser is not used to count, because its height changes with the wearer, the floor, and the clip.</p>
+    <p class="help" style="margin:0">Calibrated to Vinay's walks across a concrete room. Each shoe counts its own steps from the gyro board. A <b>walking step</b> is one swing over that shoe's swing line (150 °/s), followed by a landing of at least 1.3 g. A <b>small step</b>, like a side step, is a short move that lands at 1.3 g or more and then stays still. <b>Walking</b> means at least 2 steps in the last 3.5 s. Steps per minute is each foot's own rhythm, doubled. In a run the gyro never rests between strides, so a landing of 6 g or more ends that stride at its next short dip. <b>Running</b> needs 130 steps/min or more from real swings, plus hard landings (5.5 g or more on average) or fast swings (550 °/s left, 500 °/s right). At 155 steps/min or more it is running even with soft landings. It stays running until the pace drops under 115. From Vinay's two runs on concrete: 165-190 steps/min, landings about 9.5 g, swings about 670 °/s. His walk: 93-98 steps/min, about 3 g, about 400 °/s. The laser is not used to count, because its height changes with the wearer, the floor, and the clip.</p>
   </section>
 
   <section class="panel shoe" id="cardL">
     <h2><span class="dot" id="liveL"></span><span style="color:var(--L)">Left</span></h2>
     <div class="big"><span id="countL">0</span><small>steps</small></div>
     <div class="kv">
-      <span>Walking / small</span><b id="kindsL">0 / 0</b>
+      <span>Walking / small / side</span><b id="kindsL">0 / 0 / 0</b>
       <span>Shoe's own count (laser)</span><b id="shoeL">-</b>
       <span>Swing line</span><b id="lineL">-</b>
       <span>Usual swing</span><b id="peakL">-</b>
@@ -96,7 +128,7 @@ td.L{color:var(--L)} td.R{color:var(--R)}
     <h2><span class="dot" id="liveR"></span><span style="color:var(--R)">Right</span></h2>
     <div class="big"><span id="countR">0</span><small>steps</small></div>
     <div class="kv">
-      <span>Walking / small</span><b id="kindsR">0 / 0</b>
+      <span>Walking / small / side</span><b id="kindsR">0 / 0 / 0</b>
       <span>Shoe's own count (laser)</span><b id="shoeR">-</b>
       <span>Swing line</span><b id="lineR">-</b>
       <span>Usual swing</span><b id="peakR">-</b>
@@ -106,13 +138,168 @@ td.L{color:var(--L)} td.R{color:var(--R)}
     <div class="warn" id="warnR"></div>
   </section>
 
+  <section class="panel full" id="testPanel">
+    <h2>Test marks <span class="help" style="margin:0 0 0 auto">Mark each try, then Save log so the values can be tuned</span></h2>
+    <div class="row">
+      <input type="text" id="markNote" placeholder="What you are doing, e.g. 5 side steps left then right, carpet, left foot first" style="flex:1;min-width:280px">
+      <button id="markStart">Mark start</button>
+      <button id="markEnd">Mark end</button>
+      <button id="saveLog2" class="primary">Save log</button>
+    </div>
+    <div class="help" id="markInfo" style="min-height:18px"></div>
+  </section>
+
+  <section class="panel" id="sidePanel">
+    <h2>Side steps</h2>
+    <p class="help" style="margin:0 0 8px">A <b>side step</b> is a small step (the foot barely swings) whose sideways push reaches <span id="sideGText">0.3</span> g. Two side steps in a row is <b>Side stepping</b>. The direction is the sign of the first push, because the foot pushes one way to start and the other way to stop. Forward walking also pushes sideways (0.5-2.4 g for Vinay), which is why a walking swing is never a side step. To check the signs: step to the <b>right</b> once with each foot. If that shoe's sideways line goes <b>+</b> first, keep +1; if it goes − first, pick −1.</p>
+    <div class="row">
+      <label class="help" style="margin:0">Left shoe sign <select id="f_sideSignL"><option value="1">+1</option><option value="-1">−1</option></select></label>
+      <label class="help" style="margin:0">Right shoe sign <select id="f_sideSignR"><option value="1">+1</option><option value="-1">−1</option></select></label>
+    </div>
+    <div class="scroll" style="margin-top:10px;max-height:200px"><table><thead><tr><th>Time</th><th>Shoe</th><th>Direction</th><th>Sideways</th></tr></thead><tbody id="sideBody"></tbody></table></div>
+  </section>
+
+  <section class="panel" id="fbPanel">
+    <h2>Front-to-back steps</h2>
+    <p class="help" style="margin:0 0 8px">A <b>front-to-back step</b> is every counted step that is not a side step: a walking or running swing, or a small step that does not push sideways. <b>Forward or backward needs the forward axis, and the Bluetooth packet does not have it.</b> Over Bluetooth this list shows the step and leaves the direction blank. With a shoe on USB (key 2, below), that shoe's own steps get a direction from the first forward push past <span id="fwdGText">0.3</span> g: + forward, − backward.</p>
+    <div class="row">
+      <span class="help" style="margin:0" id="fbCounts">Bluetooth: 0 front-to-back steps. USB: 0 forward, 0 backward.</span>
+    </div>
+    <div class="scroll" style="margin-top:10px;max-height:200px"><table><thead><tr><th>Time</th><th>Shoe</th><th>From</th><th>Direction</th><th>Details</th></tr></thead><tbody id="fbBody"></tbody></table></div>
+  </section>
+
+  <section class="panel full" id="spinPanel">
+    <h2>Spins <span class="help" style="margin:0 0 0 auto">Left teal, right orange</span></h2>
+    <div class="spinBig">
+      <div><span class="help">Left</span><b id="spinNL" style="color:var(--L)">0</b></div>
+      <div><span class="help">Right</span><b id="spinNR" style="color:var(--R)">0</b></div>
+      <div><span class="help">Body</span><b id="spinNB">0</b></div>
+      <div class="help" id="spinNow" style="align-self:center">Not turning.</div>
+    </div>
+    <p class="help" style="margin:0 0 8px">Every full 360° of a shoe counts as one spin for that shoe, also when the turns follow each other in one long spin. <b>Body</b> is the body's spins: one turn around moves both shoes once, so it is the higher of the two. The turn starts once the yaw rate passes ±<span id="spinDpsText">120</span> °/s and keeps adding up while that foot is planted between steps, so turning around by stepping counts too. A spin counts each time it passes <span id="spinDegText">330</span>°, then 360° more each time (30° of slack for a 360). Each 360 has to come within <span id="spinWinText">6</span> s of the last, the turn ends after <span id="spinGapText">1.5</span> s slower than the line, and turning fast the other way starts a new turn. Yaw is in the Bluetooth packet. + should be a left turn (counterclockwise seen from above); check once by turning left.</p>
+    <div class="help" id="spinCounts" style="margin:0 0 6px">Shoe's own spin count: left -, right -.</div>
+    <h3 class="label" style="margin-top:6px">Yaw rate (°/s)</h3>
+    <canvas id="spinYawCv" class="small"></canvas>
+    <div class="legend"><span>Turning speed around the up/down line, + one way and − the other. Dashed: ± the spin line.</span></div>
+    <h3 class="label" style="margin-top:12px">Turn angle so far (°)</h3>
+    <canvas id="spinAngleCv" class="small"></canvas>
+    <div class="legend"><span>The yaw rate added up since the turn started, through every 360 of a long spin; back to 0 when the turn ends. Dashed: where each 360 counts (±330, ±690, ±1050 …). ↺ (left) and ↻ (right) mark each counted spin with that shoe's spin number.</span></div>
+    <div class="scroll" style="margin-top:10px;max-height:180px"><table><thead><tr><th>Time</th><th>Shoe</th><th>Direction</th><th>Details</th></tr></thead><tbody id="spinBody"></tbody></table></div>
+  </section>
+
+  <section class="panel full" id="dancerPanel">
+    <h2>Dancer's pose <span class="help" style="margin:0 0 0 auto">Left teal, right orange</span></h2>
+    <div class="spinBig">
+      <div><span class="help">Holds, left raised</span><b id="dancerNL" style="color:var(--L)">0</b></div>
+      <div><span class="help">Holds, right raised</span><b id="dancerNR" style="color:var(--R)">0</b></div>
+      <div><span class="help">Longest</span><b id="dancerBest">0 s</b></div>
+      <div class="help" id="dancerNow" style="align-self:center;font-size:15px">Not in the pose.</div>
+    </div>
+    <p class="help" style="margin:0 0 8px">Balance on one foot and raise the other behind you with the knee bent, so its <b>sole</b> or its <b>toe</b> points to the sky. The raised shoe has to turn at least <span id="dRaiseText">70</span>° from flat (a vertical foot, toe to the sky, is about 90°; <span id="dSoleText">120</span>° or more is sole to the sky). The standing shoe stays within <span id="dStandText">30</span>° of its own resting angle (see the stomp and jump panel) and is not stepping. Both held <span id="dHoldText">1</span> s counts as the pose; a wobble shorter than <span id="dGraceText">0.4</span> s does not end it. Flip and pitch are in the Bluetooth packet. In every walking, running and side-step log so far, flip never went past 48°.</p>
+    <h3 class="label" style="margin-top:6px">Flip from flat (°)</h3>
+    <canvas id="flipCv" class="small"></canvas>
+    <div class="legend"><span>How far each shoe has turned from lying flat: 0 flat, 90 on its end, 180 upside down. Dashed: standing line (<span class="dStand2">30</span>), raised line (<span class="dRaise2">70</span>), sole to the sky (<span class="dSole2">120</span>). The band marks a held pose.</span></div>
+    <h3 class="label" style="margin-top:12px">Pitch (°)</h3>
+    <canvas id="dPitchCv" class="small"></canvas>
+    <div class="legend"><span>Toes up (+) or down (−). With the toe pointing to the sky, the raised shoe's pitch goes far up (or far down if that board is mounted the other way).</span></div>
+    <div class="scroll" style="margin-top:10px;max-height:180px"><table><thead><tr><th>Time</th><th>Raised</th><th>Points to the sky</th><th>Held</th><th>Details</th></tr></thead><tbody id="dancerBody"></tbody></table></div>
+  </section>
+
+  <section class="panel full" id="skyPanel">
+    <h2>Feet to sky <span class="help" style="margin:0 0 0 auto">Left teal, right orange</span></h2>
+    <div class="spinBig">
+      <div><span class="help">Times, both feet up</span><b id="skyN">0</b></div>
+      <div><span class="help">Longest</span><b id="skyBest">0 s</b></div>
+      <div class="help" id="skyNow" style="align-self:center;font-size:15px">Feet down.</div>
+    </div>
+    <div class="skySteps">
+      <div id="sky1"><b>1. One foot rises</b>slowly, while the other stays down</div>
+      <div id="sky2"><b>2. The other foot rises</b>once the first is past <span class="t-skyStage2Flip">70</span>°</div>
+      <div id="sky3"><b>3. Both feet to the sky</b>both past <span class="t-skyFlip">120</span>°, held <span class="t-skyHoldS">0.8</span> s</div>
+    </div>
+    <p class="help" style="margin:0 0 8px">The same three stages as the sampler, from each shoe's flip in the Bluetooth packet (0 flat, 180 sole up). Rising means gaining <span class="t-skyClimbDeg">25</span>° or more over at least <span class="t-skyClimbS">0.4</span> s, no faster than <span class="t-skySlowDps">40</span> °/s on average, with the gyro at <span class="t-skyGyro">80</span> °/s or less, so a kick does not count. In stage 1 the other foot stays within <span class="t-skyDownFlip">30</span>° of its own resting angle, and it has to start rising within <span class="t-skyWaitS">3</span> s of the first foot stopping. While feet to sky is under way, the dancer's pose waits (one foot up and the other down looks the same in both). A stage holds while its feet stay up, through a wobble shorter than <span class="t-skyGraceS">0.4</span> s. These are the sampler's first guesses, not yet tried on Vinay; no saved walk, run, side-step or stomp log reaches any stage.</p>
+    <h3 class="label" style="margin-top:6px">Flip from flat (°)</h3>
+    <canvas id="skyFlipCv" class="small"></canvas>
+    <div class="legend"><span>Both shoes' flip. Dashed: the second foot can start (<span class="t-skyStage2Flip">70</span>°) and both to the sky (<span class="t-skyFlip">120</span>°). The band is each stage, brighter for a higher stage, with its number.</span></div>
+    <div class="scroll" style="margin-top:10px;max-height:180px"><table><thead><tr><th>Time</th><th>Stage</th><th>Held</th><th>Details</th></tr></thead><tbody id="skyBody"></tbody></table></div>
+  </section>
+
+  <section class="panel full" id="hopPanel">
+    <h2>Stomp and jump <span class="help" style="margin:0 0 0 auto">Left teal, right orange</span></h2>
+    <div class="spinBig">
+      <div><span class="help">Stomps left</span><b id="stompNL" style="color:var(--L)">0</b></div>
+      <div><span class="help">Stomps right</span><b id="stompNR" style="color:var(--R)">0</b></div>
+      <div><span class="help">Jumps</span><b id="jumpN">0</b><span class="help" id="jumpSplit">both feet 0, left foot 0, right foot 0</span></div>
+      <div class="help" id="hopNow" style="align-self:center;font-size:15px">Nothing yet.</div>
+    </div>
+    <p class="help" style="margin:0 0 8px">A <b>stomp</b> is a hit of <span class="t-stompG">6</span> g or more on one shoe while the other shoe stays <b>planted</b>: within <span class="t-plantFlip">20</span>° of its own resting angle, averaging under <span class="t-plantGyro">100</span> °/s, and no hit of <span class="t-plantHitG">1.6</span> g, from 0.6 s before to 0.4 s after. A <b>jump</b> counts on both feet or on one (a hop is the same movement as a jump). Every jump lands at <span class="t-jumpG">5</span> g or more; Vinay's two-foot jumps on concrete land at 8.8 to 9.9 g, his walking steps at about 3 g. On both feet: both shoes step within <span class="t-jumpPairMs">0.15</span> s (Vinay's: 24 to 38 ms apart). On one foot: the same foot lands that hard twice within <span class="t-hopRepeatMs">1.5</span> s with no step of the other foot in between, however soft, while the other shoe is <b>not</b> planted (held up off the floor); the second one confirms the first. A decision shows about 1.5 s after the landing, once both shoes' data is in. The stomp line comes from Vinay's stomps on concrete, which hit 9.0 to 11.9 g; in every labeled walk, run and side-step log these find no stomps or jumps. Resting angle is each shoe's flip while both feet stand still; a shoe tilted in its clip rests away from 0, so planted is measured from there, not from flat. Resting angle now: <span id="restAngles">not learned yet (stand still for a second)</span>. Shoe's own stomp count, for comparison: <span id="shoeStomps">left 0, right 0</span>.</p>
+    <h3 class="label" style="margin-top:6px">Impact (g)</h3>
+    <canvas id="hopImpactCv" class="small"></canvas>
+    <div class="legend"><span>Each shoe's hardest hit since the last packet; 1 g is standing still. Dashed: landing (<span class="t-landG">2</span> g), jump landing (<span class="t-jumpG">5</span> g), stomp (<span class="t-stompG">6</span> g). S = stomp, J = jump.</span></div>
+    <h3 class="label" style="margin-top:12px">Flip off resting angle (°)</h3>
+    <canvas id="hopFlipCv" class="small"></canvas>
+    <div class="legend"><span>How far each shoe is tipped from its own resting angle: near 0 when planted, high when raised. Dashed: the planted line (<span class="t-plantFlip">20</span>°).</span></div>
+    <div class="scroll" style="margin-top:10px;max-height:180px"><table><thead><tr><th>Time</th><th>Move</th><th>Shoe</th><th>Details</th></tr></thead><tbody id="hopBody"></tbody></table></div>
+  </section>
+
+  <section class="panel full" id="dirPanel">
+    <h2>Every direction, live, from Bluetooth <span class="help" style="margin:0 0 0 auto">Left teal, right orange</span></h2>
+    <h3 class="label" style="margin-top:6px">Forward / back</h3>
+    <p class="help" style="margin:0 0 4px"><b>Not in the Bluetooth packet.</b> The closest Bluetooth value is pitch, below: how far the toes point up (+) or down (−), smoothed on the shoe. It is a tilt, not a push. The forward push is in the USB panel.</p>
+    <canvas id="pitchCv" class="small"></canvas>
+    <h3 class="label" style="margin-top:12px">Sideways push (g)</h3>
+    <canvas id="sideCv" class="small"></canvas>
+    <div class="legend"><span>In the packet: the shoe's sideways axis (ax or ay, whichever points sideways), gravity removed, the peak since the last packet, ±6 g. Dashed: ± the side-step line. → and ← mark side steps.</span></div>
+    <h3 class="label" style="margin-top:12px">Up / down</h3>
+    <p class="help" style="margin:0 0 4px"><b>The signed up/down push is not in the Bluetooth packet.</b> Bluetooth has the total impact size (the peak of all three axes together, gravity included, so standing reads 1 g) and the laser height. The signed up/down push is in the USB panel.</p>
+    <canvas id="impactCv" class="small"></canvas>
+    <div class="legend"><span>Impact size in g. Dashed: the 1.3 g landing line.</span></div>
+    <canvas id="heightCv" class="small"></canvas>
+    <div class="legend"><span>Laser height above the floor in mm (cut at 200).</span></div>
+    <h3 class="label" style="margin-top:12px">Roll (°)</h3>
+    <canvas id="rollCv" class="small"></canvas>
+    <div class="legend"><span>In the packet: sideways tilt of the shoe.</span></div>
+    <h3 class="label" style="margin-top:12px">Yaw rate (°/s)</h3>
+    <canvas id="yawCv" class="small"></canvas>
+    <div class="legend"><span>In the packet: turning around the up/down line, signed.</span></div>
+  </section>
+
+  <section class="panel full" id="usbPanel">
+    <h2>X, Y and Z axes over USB <span class="help" style="margin:0 0 0 auto">Both shoes, each on its own USB cable</span></h2>
+    <p class="help" style="margin:0 0 8px"><b>Bluetooth sends only one sideways value</b>, so the three raw axes come from USB serial key 2. Plug each shoe into this laptop by USB and connect it here; the page asks the shoe for key 2 by itself. Close the Arduino Serial Monitor first. Connecting resets that shoe, so its Bluetooth drops; reconnect it afterwards. Each graph is one board axis for both shoes, + above the zero line and − below it, in g. These are raw readings with gravity included, so standing still the axis that points up reads about +1 g (or −1 g if the board is upside down).</p>
+    <div class="row">
+      <button class="L" id="usbBtnL">Connect Left shoe by USB</button>
+      <button class="R" id="usbBtnR">Connect Right shoe by USB</button>
+      <button id="usbRaw">Raw axes (key 2)</button>
+      <button id="usbSide">Side and push100 (key 7)</button>
+      <label class="help" style="margin:0">Left forward is board <select id="fwdAxisL"><option value="0">X</option><option value="1">Y</option><option value="2">Z</option></select> <select id="fwdSignL"><option value="1">+</option><option value="-1">−</option></select></label>
+      <label class="help" style="margin:0">Right forward is board <select id="fwdAxisR"><option value="0">X</option><option value="1">Y</option><option value="2">Z</option></select> <select id="fwdSignR"><option value="1">+</option><option value="-1">−</option></select></label>
+    </div>
+    <div class="help" id="usbInfo" style="min-height:18px">Left: not connected. Right: not connected.</div>
+    <h3 class="label" style="margin-top:12px">X axis (ax, g)</h3>
+    <canvas id="usbXCv" class="small"></canvas>
+    <div class="legend" id="usbXLegend"></div>
+    <h3 class="label" style="margin-top:12px">Y axis (ay, g)</h3>
+    <canvas id="usbYCv" class="small"></canvas>
+    <div class="legend" id="usbYLegend"></div>
+    <h3 class="label" style="margin-top:12px">Z axis (az, g)</h3>
+    <canvas id="usbZCv" class="small"></canvas>
+    <div class="legend" id="usbZLegend"></div>
+    <h3 class="label" style="margin-top:12px">Forward (+) / back (−), gravity removed (g)</h3>
+    <canvas id="usbFwdCv" class="small"></canvas>
+    <div class="legend" id="usbFwdLegend"></div>
+    <h3 class="label" style="margin-top:12px">Key 7: side and push100 (g)</h3>
+    <canvas id="usbK7Cv" class="small"></canvas>
+    <div class="legend" id="usbK7Legend"></div>
+  </section>
+
   <section class="panel full">
     <h2>Calibration</h2>
     <div class="row">
       <button id="resetBtn">Reset counts</button>
       <button id="calBtn">Calibrate for someone else: stand 3 s, then walk 10 steps</button>
     </div>
-    <div id="calText">Using Vinay's calibration: left swing line 170 °/s, right 150 °/s, landing at least 1.3 g.</div>
+    <div id="calText">Using Vinay's calibration: swing line 150 °/s on both shoes, landing at least 1.3 g.</div>
     <p class="help">Vinay does not need to calibrate. For another wearer, connect both shoes and press Calibrate. It learns that person's swing from 10 steps, then fixes the new lines in the thresholds below.</p>
   </section>
 
@@ -126,7 +313,7 @@ td.L{color:var(--L)} td.R{color:var(--R)}
 
   <section class="panel full">
     <h2>Thresholds</h2>
-    <p class="help" style="margin:0 0 10px">Defaults come from Vinay's two walks across a concrete room. A change applies right away.</p>
+    <p class="help" style="margin:0 0 10px">Defaults come from Vinay's walks across a concrete room. The running values are best guesses until he runs in a log. A change applies right away.</p>
     <div class="fields" id="fields"></div>
     <label class="help" style="display:block;margin-top:10px"><input type="checkbox" id="f_learn"> Keep learning: let each swing line follow the wearer's last 10 swings instead of staying fixed</label>
     <div class="row" style="margin-top:12px"><button id="resetT">Back to Vinay's values</button></div>
@@ -143,7 +330,7 @@ td.L{color:var(--L)} td.R{color:var(--R)}
 </main>
 <script src="stepcounter.js"></script>
 <script>
-const { StepCounter, DEFAULTS, parseLog, median } = window.Steps;
+const { StepCounter, SpinTracker, DancerTracker, HopStompTracker, SkyTracker, DEFAULTS, parseLog, median, classify } = window.Steps;
 const SERVICE_UUID = '7b1e0001-5d2c-4c3b-9a41-50a1c5717e00';
 const DATA_UUID    = '7b1e0002-5d2c-4c3b-9a41-50a1c5717e00';
 const BLE_NAME = {L:'MusicShoe-L', R:'MusicShoe-R'};
@@ -157,8 +344,8 @@ const FIELDS = [
   ['swingFrac', 0.05, '', 'learned line share', 'When learning, the line = this × the shoe\'s usual swing peak.'],
   ['swingMin', 10, '°/s', 'learned line at least', 'A learned line never goes under this.'],
   ['swingMax', 10, '°/s', 'learned line at most', 'A learned line never goes over this.'],
-  ['startLineL', 10, '°/s', 'left swing line', 'Vinay\'s left swings peak about 430 °/s, so 40% of that.'],
-  ['startLineR', 10, '°/s', 'right swing line', 'Vinay\'s right swings peak about 370 °/s, so 40% of that.'],
+  ['startLineL', 10, '°/s', 'left swing line', 'Vinay\'s left swings peak about 420 °/s; his first step from standing only 160-168.'],
+  ['startLineR', 10, '°/s', 'right swing line', 'Vinay\'s right swings peak about 360 °/s; his first right step 216-248.'],
   ['heelG', 0.05, 'g', 'landing at least', 'The step has to land this hard.'],
   ['heelWithinMs', 10, 'ms', 'landing within', 'How long after the swing the landing can come.'],
   ['mergeMs', 10, 'ms', 'dip inside one swing', 'A dip under the line shorter than this stays inside one swing.'],
@@ -170,7 +357,46 @@ const FIELDS = [
   ['settleMs', 10, 'ms', 'still after', 'The foot has to stay still this long after a small step.'],
   ['smallMinMs', 10, 'ms', 'shortest small step', 'A move shorter than this is a bump.'],
   ['smallGapMs', 10, 'ms', 'small step gap', 'Two small steps of the same foot at least this far apart.'],
-  ['laserWarnMm', 1, 'mm', 'laser warning under', 'Warn when a shoe\'s floor reads closer than this.']
+  ['laserWarnMm', 1, 'mm', 'laser warning under', 'Warn when a shoe\'s floor reads closer than this.'],
+  ['runSpm', 5, 'steps/min', 'run pace', 'Running starts at this pace or faster, with hard landings or fast swings. Vinay walks at 93-98, runs at 165-190.'],
+  ['runExitSpm', 5, 'steps/min', 'run ends under', 'Once running, it stays running until the pace drops under this.'],
+  ['sureRunSpm', 5, 'steps/min', 'always running at', 'At this pace or faster it is running even with soft landings.'],
+  ['runG', 0.1, 'g', 'run landing', 'Average landing of the last 4 steps at or above this. Vinay walks at about 3 g, runs at about 9.5 g.'],
+  ['runSwingL', 10, '°/s', 'left run swing', 'Average left swing this fast or faster. Vinay walks at about 420, runs at about 680.'],
+  ['runSwingR', 10, '°/s', 'right run swing', 'Average right swing this fast or faster. Vinay walks at about 360, runs at about 660.'],
+  ['sideG', 0.05, 'g', 'side step push', 'A small step whose sideways push reaches this is a side step. Serial key 7 push100 of 30 is 0.3 g.'],
+  ['fwdG', 0.05, 'g', 'forward step push', 'With a shoe on USB, the first forward push past this gives a step its direction: + forward, − backward.'],
+  ['spinDps', 10, '°/s', 'spin line', 'Yaw faster than this, either way, counts toward a spin.'],
+  ['spinDeg', 10, '°', 'spin angle', 'A spin is this much turn in one direction.'],
+  ['spinWindowMs', 100, 'ms', 'each 360 within', 'Each 360 has to come within this time of the last. Turning around by stepping takes about 3-4 s per 360.'],
+  ['spinGapMs', 50, 'ms', 'turn ends after', 'Slower than the spin line for longer than this ends the turn. A planted foot rests about half a second between steps.'],
+  ['dancerRaiseFlip', 5, '°', 'dancer raised foot', 'The raised shoe turned at least this far from flat. Toe to the sky is about 90.'],
+  ['dancerSoleFlip', 5, '°', 'sole to the sky at', 'At or past this the sole faces the sky; under it, the toe points to the sky.'],
+  ['dancerStandFlip', 5, '°', 'dancer standing foot', 'The standing shoe stays within this of its own resting angle.'],
+  ['dancerStandGyro', 10, '°/s', 'standing foot calm', 'The standing shoe\'s average rotation stays under this, so stepping is not the pose.'],
+  ['dancerHoldMs', 100, 'ms', 'dancer hold', 'Both held this long counts as the pose.'],
+  ['dancerGraceMs', 50, 'ms', 'dancer wobble allowed', 'A wobble out of the pose shorter than this does not end it.'],
+  ['landG', 0.1, 'g', 'landing hit', 'A hit this hard on a shoe counts as a landing.'],
+  ['stompG', 0.1, 'g', 'stomp hit', 'A stomp hits at least this hard. Vinay stomps at 9 to 12 g; his steps land near 3 g, his hardest near 5 g.'],
+  ['plantFlip', 1, '°', 'planted: resting angle within', "The other shoe within this of its own resting angle counts as planted. Vinay's left shoe rests at about 21°."],
+  ['plantGyro', 10, '°/s', 'planted: still under', 'The other shoe averaging under this rotation counts as still.'],
+  ['plantHitG', 0.1, 'g', 'planted: no hit over', 'And no hit on it this hard.'],
+  ['jumpPairMs', 10, 'ms', 'jump on both feet: within', 'Both shoes stepping within this of each other is a jump.'],
+  ['jumpG', 0.1, 'g', 'jump landing', "Every jump landing at least this hard, on both feet or one. Vinay's jumps land at 8.8-9.9 g, his walking steps at about 3 g."],
+  ['hopRepeatMs', 50, 'ms', 'jump on one foot: again within', 'The same foot landing a jump again within this, with no step of the other foot between and the other shoe up, is a jump on one foot.'],
+  ['skyFlip', 5, '°', 'feet to sky: both past', 'Stage 3: both shoes flipped at least this far, sole toward the sky.'],
+  ['skyHoldMs', 100, 'ms', 'feet to sky: hold', 'Stage 3 held this long.'],
+  ['skyStage2Flip', 5, '°', 'feet to sky: first foot up', "The first foot is up at least this far before the second one's rise counts (stage 2)."],
+  ['skyClimbDeg', 5, '°', 'feet to sky: rise at least', 'A foot has to gain at least this much to count as rising.'],
+  ['skySlowDps', 5, '°/s', 'feet to sky: rise no faster', 'Rising faster than this on average is a kick, not the slow lift.'],
+  ['skyGyro', 10, '°/s', 'feet to sky: quiet gyro', 'Rotation at or under this while rising.'],
+  ['skyClimbMs', 50, 'ms', 'feet to sky: rise lasts', 'The rise has to last at least this long.'],
+  ['skyDownFlip', 5, '°', 'feet to sky: other foot down', 'In stage 1 the other foot stays within this of its own resting angle.'],
+  ['skyGraceMs', 50, 'ms', 'feet to sky: wobble allowed', 'A wobble out of a stage shorter than this does not end it.'],
+  ['skyWaitMs', 100, 'ms', 'feet to sky: second foot within', 'After the first foot stops rising, the second has this long to start, or it is not feet to sky.'],
+  ['sideWithinMs', 100, 'ms', 'side steps within', 'Two side steps further apart than this are not side stepping.'],
+  ['strideEndG', 0.5, 'g', 'stride ends at landing', 'A landing this hard ends the stride at the next short gyro dip. Vinay lands at 6.8-12 g running, about 3 g walking.'],
+  ['runCapShare', 0.05, '', 'longest swing vs stride', 'A swing never lasts longer than this share of the same foot\'s recent stride.']
 ];
 
 let T = Object.assign({}, DEFAULTS);
@@ -180,6 +406,15 @@ let samples = {L:[], R:[]};
 let steps = [];
 let shoeCount = {L:null, R:null};
 let shoeFirst = {L:null, R:null};
+let spinTrackers = {};
+let dancer = null;
+let hopper = null, hopEvents = [];
+let sky = null;
+let gaitSegs = [];
+let nowInfo = {gait: 'off', dancer: {state: 'none'}, sky: {stage: 0}};
+let shoeStompFirst = {L:null, R:null}, shoeStomps = {L:0, R:0}, lastEvents = {L:null, R:null};
+let spinEvents = [];
+let shoeSpinFirst = {L:null, R:null}, shoeSpins = {L:null, R:null};
 let lastPacket = {L:0, R:0};
 let liveT0 = null;
 let replayText = null, replayName = '';
@@ -204,6 +439,8 @@ function readT(){
     if (Number.isFinite(v)) t[key] = v;
   }
   t.learn = $('f_learn').checked;
+  t.sideSignL = Number($('f_sideSignL').value) === -1 ? -1 : 1;
+  t.sideSignR = Number($('f_sideSignR').value) === -1 ? -1 : 1;
   return t;
 }
 
@@ -213,20 +450,106 @@ function onThreshold(){
   clearTimeout(thresholdLogTimer);
   thresholdLogTimer = setTimeout(() => { if (mode === 'live') logApp('thresholds changed: ' + thresholdText()); }, 800);
   if (mode === 'replay' && replayText) runReplay(replayName, replayText);
-  else { for (const f of FEET) if (counters[f]) Object.assign(counters[f].T, T); render(); }
+  else { for (const f of FEET){ if (counters[f]) Object.assign(counters[f].T, T); if (spinTrackers[f]) Object.assign(spinTrackers[f].T, T); } if (dancer) Object.assign(dancer.T, T); if (hopper) Object.assign(hopper.T, T); if (sky) Object.assign(sky.T, T); render(); }
 }
 
 function newCounters(){
   steps = [];
   counters = {};
-  for (const f of FEET) counters[f] = new StepCounter(f, T, s => { steps.push(s); onNewStep(s); });
+  hopper = new HopStompTracker(T, onHop);
+  hopEvents = [];
+  shoeStompFirst = {L:null, R:null}; shoeStomps = {L:0, R:0};
+  for (const f of FEET) counters[f] = new StepCounter(f, T, s => { steps.push(s); hopper.step(s); onNewStep(s); });
+  spinEvents = [];
+  spinTrackers = {};
+  for (const f of FEET) spinTrackers[f] = new SpinTracker(f, T, sp => { spinEvents.push(sp); onSpin(sp); });
+  shoeSpinFirst = {L:null, R:null}; shoeSpins = {L:null, R:null};
+  dancer = new DancerTracker(T, onDancer);
+  sky = new SkyTracker(T, onSky);
+  // One foot up and the other down looks the same in both moves; once feet to sky has begun, it owns that.
+  dancer.block = () => sky.stage > 0;
+  gaitSegs = [];
+}
+
+function skyStageText(stage, lead){
+  const other = lead === 'L' ? 'R' : 'L';
+  if (stage === 1) return `${sideName(lead)} foot rising slowly, the ${sideName(other)} foot down`;
+  if (stage === 2) return `${sideName(lead)} foot up, the ${sideName(other)} foot rising`;
+  return `both feet past ${T.skyFlip}°, held ${T.skyHoldMs / 1000} s`;
+}
+function onSky(e){
+  if (mode === 'live'){
+    const fl = `flip left ${Math.round(e.flipL)}°, right ${Math.round(e.flipR)}°`;
+    if (e.stage > e.prev) logEvent(null, `FEET TO SKY stage ${e.stage}: ${skyStageText(e.stage, e.lead)} (${fl})`);
+    else logEvent(null, `FEET TO SKY ${e.stage ? 'back to stage ' + e.stage : 'end'}${e.ended ? `, both feet were up ${(e.ended.heldMs / 1000).toFixed(1)} s` : ''} (${fl})`);
+  }
+  scheduleDraw();
+}
+// Walking, running and side stepping over time, for the movement timeline: only while Movement
+// now says so, not while a stomp, jump, spin, dancer's pose or feet to sky is showing instead.
+function recordGait(state, t){
+  if (state !== 'walk' && state !== 'run' && state !== 'side') return;
+  const last = gaitSegs[gaitSegs.length - 1];
+  if (last && last.kind === state && t - last.to <= 700) last.to = t;
+  else gaitSegs.push({kind: state, from: t, to: t});
+}
+function replayGait(rows){
+  const end = Math.max(...FEET.map(f => rows[f].length ? rows[f][rows[f].length - 1].t : 0));
+  const span = f => rows[f].length ? [rows[f][0].t, rows[f][rows[f].length - 1].t + 1500] : [Infinity, -Infinity];
+  const sorted = steps.slice().sort((a, b) => a.t - b.t);
+  const shown = (list, ms) => list.map(e => [e.t, e.t + ms]);
+  const busy = shown(hopEvents, 2500).concat(shown(spinEvents, 2500), dancer.holds.map(h => [h.since, h.end]), sky.segs.map(sg => [sg.from, sg.to === null ? end : sg.to]));
+  let was = false;
+  for (let t = 0; t <= end; t += 250){
+    const live = FEET.filter(f => { const [a, b] = span(f); return t >= a && t <= b; }).length;
+    const c = classify(sorted.filter(s => s.t <= t), t, T, was, live);
+    was = c.state === 'run';
+    if (!busy.some(([a, b]) => t >= a && t <= b)) recordGait(c.state, t);
+  }
+}
+
+const sideName = f => f === 'L' ? 'left' : 'right';
+function onHop(e){
+  e.shownAt = mode === 'live' && liveT0 ? performance.now() - liveT0 : e.t;
+  hopEvents.push(e);
+  if (mode === 'live'){
+    const who = e.foot === 'both' ? 'both feet' : `${sideName(e.foot)} foot`;
+    logEvent(e.foot === 'both' ? null : e.foot, `${e.kind.toUpperCase()} ${who} (started ${((e.t + (liveT0 || 0) - logT0) / 1000).toFixed(2)} s): ${e.why}`);
+  }
+  scheduleDraw();
+}
+
+function onDancer(kind, h){
+  if (mode === 'live'){
+    if (kind === 'start') logEvent(h.raised, `DANCER POSE start: ${sideName(h.raised)} foot raised (flip ${Math.round(h.maxFlip)}°), standing on the ${sideName(h.stand)} foot`);
+    else logEvent(h.raised, `DANCER POSE end: ${sideName(h.raised)} foot raised, ${h.kind === 'sole' ? 'sole' : 'toe'} to the sky, held ${(h.heldMs / 1000).toFixed(1)} s, flip up to ${Math.round(h.maxFlip)}°, standing foot wobble ${Math.round(h.rollMax - h.rollMin)}°`);
+  }
+  scheduleDraw();
+}
+
+function spinDirText(sp){ return sp.dir > 0 ? 'left ↺ (+)' : 'right ↻ (−)'; }
+function onSpin(sp){
+  sp.shownAt = mode === 'live' && liveT0 ? performance.now() - liveT0 : sp.t;
+  if (mode === 'live'){
+    const n = spinEvents.filter(x => x.foot === sp.foot).length;
+    logEvent(sp.foot, `${NAME[sp.foot]} SPIN #${n} ${spinDirText(sp)}: 360 number ${sp.inTurn} of this turn, ${Math.round(Math.abs(sp.angle))}° so far, this 360 in ${Math.round(sp.ms)} ms, fastest ${Math.round(sp.peak)} °/s`);
+  }
+  scheduleDraw();
+}
+function trackSpin(foot, s){
+  if (!spinTrackers[foot]) return;
+  s.angle = spinTrackers[foot].push(s);
+  if (Number.isFinite(s.spins)){
+    if (shoeSpinFirst[foot] === null) shoeSpinFirst[foot] = s.spins;
+    shoeSpins[foot] = (s.spins - shoeSpinFirst[foot] + 256) % 256;
+  }
 }
 
 function onNewStep(s){
   if (mode === 'live'){
     const n = steps.filter(x => x.foot === s.foot).length;
     const at = ((liveT0 - logT0 + s.t) / 1000).toFixed(2);
-    logEvent(s.foot, `${NAME[s.foot]} step #${n} (${s.kind === 'walk' ? 'walking' : 'small'}, started ${at} s): ${s.why}`);
+    logEvent(s.foot, `${NAME[s.foot]} step #${n} (${kindText(s)}, started ${at} s): ${s.why}`);
   }
   if (cal && cal.phase === 'walk'){
     const n = steps.filter(s => s.t >= cal.walkFrom).length;
@@ -252,11 +575,13 @@ function runReplay(name, text){
   replayText = text; replayName = name;
   cal = null;
   newCounters();
-  for (const f of FEET){
-    for (const s of rows[f]) counters[f].push(s);
-    counters[f].flush();
+  for (const [f, s] of FEET.flatMap(f => rows[f].map(s => [f, s])).sort((a, b) => a[1].t - b[1].t)){
+    counters[f].push(s); trackSpin(f, s); dancer.push(f, s); hopper.push(f, s); sky.push(f, s);
   }
+  for (const f of FEET) counters[f].flush();
+  hopper.flush();
   steps.sort((a, b) => a.t - b.t);
+  replayGait(rows);
   samples = rows;
   shoeCount = {L: shoeSteps(rows.L), R: shoeSteps(rows.R)};
   const span = Math.max(...FEET.map(f => rows[f].length ? rows[f][rows[f].length - 1].t : 0)) / 1000;
@@ -297,7 +622,9 @@ function decode(v){
     pitch: i8(12), roll: i8(13), peak: u8(14), gyro8: u8(15), yaw: i8(16) * 8, flip: u8(17),
     event: u8(18), events: u8(19), spinPct: u8(20), air10: u8(21), move: u8(22),
   };
-  return { flags: raw.flags, dist: raw.dist, steps: raw.steps, pitch: raw.pitch, g: raw.peak / 16, gyro: raw.gyro8 * 8, raw };
+  return { flags: raw.flags, dist: raw.dist, steps: raw.steps, spins: raw.spins, pitch: raw.pitch, roll: raw.roll, yaw: raw.yaw, flip: raw.flip,
+           event: raw.event, events: raw.events,
+           push: raw.push / 20, g: raw.peak / 16, gyro: raw.gyro8 * 8, raw };
 }
 
 // tag,state,spins,push,steps,stepMs,pitch,roll,peakG,yawDps,gyro,flags,event,events,pose,air10,move,distMm,liftMs,flip
@@ -345,6 +672,14 @@ function ingest(foot, d){
   shoeCount[foot] = (d.steps - shoeFirst[foot] + 65536) % 65536;
   if (cal && cal.phase === 'still') calStill(foot, s);
   counters[foot].push(s);
+  trackSpin(foot, s);
+  if (dancer) dancer.push(foot, s);
+  if (hopper) hopper.push(foot, s);
+  if (sky) sky.push(foot, s);
+  if (Number.isFinite(s.events)){
+    if (lastEvents[foot] !== null && s.events !== lastEvents[foot] && s.event === 1) shoeStomps[foot]++;
+    lastEvents[foot] = s.events;
+  }
   scheduleDraw();
 }
 
@@ -484,7 +819,7 @@ function axes(ctx, w, h, t0, t1, lo, hi, pad){
     const v = lo + (hi - lo) * i / 4;
     const y = pad.t + (1 - i / 4) * (h - pad.t - pad.b);
     ctx.beginPath(); ctx.moveTo(pad.l, y); ctx.lineTo(w - pad.r, y); ctx.stroke();
-    ctx.fillText(String(Math.round(v)), pad.l - 6, y + 3);
+    ctx.fillText(hi - lo < 10 ? v.toFixed(1) : String(Math.round(v)), pad.l - 6, y + 3);
   }
   const span = t1 - t0;
   const step = span > 40000 ? 10000 : span > 15000 ? 5000 : span > 6000 ? 2000 : 1000;
@@ -559,28 +894,54 @@ function drawLaser(){
   }
 }
 
-const RUN_SPM = 150;
+let wasRunning = false;
 function movement(){
+  nowInfo = {gait: 'off', dancer: {state: 'none'}, sky: {stage: 0}};
   if (mode === 'replay') return {cls:'off', text:'Saved log', why:'Counting a saved log. Connect a shoe to go back to live.'};
   const nowAbs = performance.now();
   const live = FEET.filter(f => lastPacket[f] && nowAbs - lastPacket[f] < 1500);
-  if (mode !== 'live' || !live.length) return {cls:'off', text:'Not connected', why:'Connect the left and right shoes.'};
-  const now = nowAbs - liveT0;
-  const recent = steps.filter(s => s.t >= now - 3500);
+  if (mode !== 'live' || !live.length){ wasRunning = false; return {cls:'off', text:'Not connected', why:'Connect the left and right shoes.'}; }
   const missing = FEET.filter(f => !live.includes(f)).map(f => NAME[f].toLowerCase());
   const note = missing.length ? ` Only the ${live.map(f => NAME[f].toLowerCase()).join(' and ')} shoe is sending; the ${missing.join(' and ')} shoe is not.` : '';
-  if (recent.length < 2) return {cls:'still', text:'Standing still', why:(recent.length ? '1 step in the last 3.5 s.' : 'No steps in the last 3.5 s.') + note};
-  const last = steps.filter(s => s.t >= now - 6000).sort((a, b) => a.t - b.t);
-  const gaps = [];
-  for (let i = 1; i < last.length; i++){ const g = last[i].t - last[i - 1].t; if (g > 0 && g <= 2000) gaps.push(g); }
-  const spm = gaps.length ? Math.round(60000 / median(gaps)) : 0;
-  const tail = last.slice(-6);
-  let turns = 0;
-  for (let i = 1; i < tail.length; i++) if (tail[i].foot !== tail[i - 1].foot) turns++;
-  const turnText = tail.length > 1 ? `feet took turns ${turns} of ${tail.length - 1} times` : '';
-  const running = spm >= RUN_SPM;
-  return {cls: running ? 'run' : 'walk', text: running ? 'Running' : 'Walking',
-          why: `${spm} steps/min, ${recent.length} steps in the last 3.5 s` + (turnText ? `, ${turnText}` : '') + '.' + note};
+  const nowRel = nowAbs - liveT0;
+  const c = classify(steps, nowRel, T, wasRunning, live.length);
+  wasRunning = c.state === 'run';
+  const sk = sky ? sky.now(nowRel) : {stage: 0};
+  const dn = dancer ? dancer.now(nowRel) : {state: 'none'};
+  nowInfo = {gait: c.state, dancer: dn, sky: sk};
+  const skyMove = () => ({cls:'sky', text:`Feet to sky, stage ${sk.stage} of 3`,
+    why:(sk.stage === 3 ? `Both feet past ${T.skyFlip}° (left ${Math.round(sk.flipL)}°, right ${Math.round(sk.flipR)}°), held ${(sk.heldMs / 1000).toFixed(1)} s.`
+      : `${skyStageText(sk.stage, sk.lead).replace(/^./, x => x.toUpperCase())} (left ${Math.round(sk.flipL)}°, right ${Math.round(sk.flipR)}°).`) + note});
+  if (sk.stage >= 2) return skyMove();
+  if (dn.state === 'pose'){
+    return {cls:'dancer', text:"Dancer's pose", why:`${NAME[dn.raised]} foot raised, ${dn.kind === 'sole' ? 'sole' : 'toe'} to the sky (flip ${Math.round(dn.maxFlip)}°), standing on the ${sideName(dn.stand)} foot, held ${(dn.heldMs / 1000).toFixed(1)} s.` + note};
+  }
+  // A decision comes about 1.5 s after the landing; hold it 2.5 s from when it shows.
+  const recentHop = hopEvents.filter(e => nowRel - e.shownAt <= 2500);
+  if (recentHop.length){
+    const e = recentHop[recentHop.length - 1];
+    if (e.kind === 'jump'){
+      const run = recentHop.filter(x => x.kind === 'jump').length;
+      const on = e.foot === 'both' ? 'both feet' : `the ${sideName(e.foot)} foot`;
+      return {cls:'hop', text:'Jumping', why:`${run} jump${run === 1 ? '' : 's'} in the last 2.5 s; the last on ${on}, ${e.why.replace(/^on (both feet|one foot): /, '')}.` + note};
+    }
+    if (e.kind === 'stomp') return {cls:'hop', text:`Stomp, ${sideName(e.foot)} foot`, why:e.why + '.' + note};
+  }
+  const recentSpin = spinEvents.filter(sp => nowRel - sp.shownAt <= 2500 && nowRel >= sp.shownAt);
+  if (recentSpin.length){
+    const sp = recentSpin[recentSpin.length - 1];
+    const body = Math.max(...FEET.map(f => spinEvents.filter(x => x.foot === f).length));
+    return {cls:'spin', text:`Spin ${sp.dir > 0 ? 'left ↺' : 'right ↻'}`, why:`${NAME[sp.foot]} shoe's 360 number ${sp.inTurn} of this turn, fastest ${Math.round(sp.peak)} °/s. ${body} body spin${body === 1 ? '' : 's'} so far.` + note};
+  }
+  if (sk.stage === 1) return skyMove();
+  recordGait(c.state, nowRel);
+  if (c.state === 'still') return {cls:'still', text:'Standing still', why:(c.oneFoot ? `${c.recent} steps in the last 3.5 s, all from one foot; walking needs both feet.` : c.recent ? '1 step in the last 3.5 s.' : 'No steps in the last 3.5 s.') + note};
+  const parts = [c.spm ? `${c.spm} steps/min` : 'pace not measured yet', `${c.recent} steps in the last 3.5 s`];
+  if (c.pairs) parts.push(`feet took turns ${c.turns} of ${c.pairs} times`);
+  const why = parts.join(', ') + '.' + (c.reason ? ` ${c.reason.charAt(0).toUpperCase() + c.reason.slice(1)}.` : '') + note;
+  if (c.state === 'run') return {cls:'run', text:'Running', why};
+  if (c.state === 'side') return {cls:'side', text:`Side stepping ${c.dir > 0 ? 'right' : 'left'}`, why};
+  return {cls:'walk', text:'Walking', why};
 }
 
 let lastMove = '';
@@ -596,7 +957,7 @@ function render(){
     const c = counters[f];
     const mine = steps.filter(s => s.foot === f);
     $('count' + f).textContent = mine.length;
-    $('kinds' + f).textContent = `${mine.filter(s => s.kind === 'walk').length} / ${mine.filter(s => s.kind === 'small').length}`;
+    $('kinds' + f).textContent = `${mine.filter(s => s.kind === 'walk').length} / ${mine.filter(s => s.kind === 'small').length} / ${mine.filter(s => s.kind === 'side').length}`;
     $('shoe' + f).textContent = shoeCount[f] === null ? '-' : String(shoeCount[f]);
     if (!c){ continue; }
     const learning = c.calibrating || c.T.learn;
@@ -610,10 +971,499 @@ function render(){
   $('stepTotal').textContent = steps.length ? `${steps.length} in total` : '';
   const list = mode === 'live' ? steps.slice().reverse() : steps;
   $('stepBody').innerHTML = list.length
-    ? list.slice(0, 400).map(s => `<tr><td>${(s.t / 1000).toFixed(2)} s</td><td class="${s.foot}">${NAME[s.foot]}</td><td>${s.kind === 'walk' ? 'walking' : 'small'}</td><td>${s.why}</td></tr>`).join('')
+    ? list.slice(0, 400).map(s => `<tr><td>${(s.t / 1000).toFixed(2)} s</td><td class="${s.foot}">${NAME[s.foot]}</td><td>${kindText(s)}</td><td>${s.why}</td></tr>`).join('')
     : '<tr><td colspan="4" style="color:var(--mute)">No steps yet.</td></tr>';
   drawGyro();
   drawLaser();
+  drawSide();
+  renderSideList();
+  drawSpin();
+  drawDancer();
+  drawSky();
+  drawHops();
+  drawAll();
+  drawUsb();
+}
+
+// ---------- all movements ----------
+const ICON = {
+  walk: '<svg viewBox="0 0 24 24" fill="currentColor"><ellipse cx="8" cy="16" rx="3" ry="5"/><ellipse cx="16" cy="8" rx="3" ry="5"/></svg>',
+  run: '<svg viewBox="0 0 24 24" fill="currentColor"><ellipse cx="13.5" cy="16" rx="2.6" ry="4.6"/><ellipse cx="19.5" cy="8" rx="2.6" ry="4.6"/><path d="M2 7h7M1 11h7M2 15h6" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>',
+  side: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h18M7 7l-4 5 4 5M17 7l4 5-4 5"/></svg>',
+  spin: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 1 1-2.34-5.66"/><path d="M20 3v5h-5"/></svg>',
+  stomp: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v12M7 10l5 5 5-5M3 20h18M5 17l-2-2M19 17l2-2"/></svg>',
+  jump: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V3M7 8l5-5 5 5M3 20h18"/></svg>',
+  dancer: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="10" cy="4" r="2"/><path d="M10 6v7M10 13v8M10 13l6 2 2-6M5 9.5l5-1.5 4 1"/></svg>',
+  sky: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 15V4M5 7l3-3 3 3M16 15V4M13 7l3-3 3 3M4 20h16"/></svg>',
+};
+const MOVE_UI = [
+  {key:'walk', name:'Walk', color:'#4cc38a'},
+  {key:'run', name:'Run', color:'#f5554a'},
+  {key:'side', name:'Side step', color:'#a58bff'},
+  {key:'spin', name:'Spin', color:'#6f95ff'},
+  {key:'stomp', name:'Stomp', color:'#ff7ad9'},
+  {key:'jump', name:'Jump', color:'#e9ebf1'},
+  {key:'dancer', name:"Dancer's pose", color:'#f2c94c'},
+  {key:'sky', name:'Feet to sky', color:'#8fd8ff'},
+];
+const tileCounts = {};
+function buildTiles(){
+  $('tiles').innerHTML = MOVE_UI.map(m => `<div class="tile" id="tile_${m.key}" style="--c:${m.color}"><div class="ic">${ICON[m.key]}</div><div class="nm">${m.name}</div><div class="st" id="st_${m.key}"></div><div class="ct" id="ct_${m.key}">0</div><div class="sub" id="sub_${m.key}"></div></div>`).join('');
+}
+const secs = ms => `${(ms / 1000).toFixed(ms < 10000 ? 1 : 0)} s`;
+function movementTiles(){
+  const nowRel = mode === 'live' && liveT0 ? performance.now() - liveT0 : null;
+  const fresh = list => nowRel !== null && list.some(e => nowRel >= e.shownAt && nowRel - e.shownAt <= 2500);
+  const gait = k => { const g = gaitSegs.filter(x => x.kind === k && x.to - x.from >= 1000); return {n: g.length, ms: g.reduce((a, x) => a + x.to - x.from, 0)}; };
+  const tiles = {};
+  for (const k of ['walk', 'run', 'side']){
+    const g = gait(k), on = nowInfo.gait === k;
+    const cur = on ? gaitSegs[gaitSegs.length - 1] : null;
+    tiles[k] = {on, st: on ? `now${cur ? ', ' + secs(cur.to - cur.from) : ''}` : '', ct: g.n, sub: g.n ? `${g.n === 1 ? 'time' : 'times'}, ${secs(g.ms)} in all` : 'not yet'};
+  }
+  const spinN = f => spinEvents.filter(x => x.foot === f).length;
+  const lastSpin = spinEvents[spinEvents.length - 1];
+  tiles.spin = {on: fresh(spinEvents), st: fresh(spinEvents) && lastSpin ? (lastSpin.dir > 0 ? 'left ↺' : 'right ↻') : '', ct: Math.max(spinN('L'), spinN('R')), sub: `left shoe ${spinN('L')}, right ${spinN('R')}`};
+  const stomps = hopEvents.filter(e => e.kind === 'stomp'), jumps = hopEvents.filter(e => e.kind === 'jump');
+  const lastStomp = stomps[stomps.length - 1], lastJump = jumps[jumps.length - 1];
+  tiles.stomp = {on: fresh(stomps), st: fresh(stomps) ? `${sideName(lastStomp.foot)} foot` : '', ct: stomps.length, sub: `left ${stomps.filter(e => e.foot === 'L').length}, right ${stomps.filter(e => e.foot === 'R').length}`};
+  tiles.jump = {on: fresh(jumps), st: fresh(jumps) ? (lastJump.foot === 'both' ? 'both feet' : `${sideName(lastJump.foot)} foot`) : '', ct: jumps.length, sub: `both feet ${jumps.filter(e => e.foot === 'both').length}, one foot ${jumps.filter(e => e.foot !== 'both').length}`};
+  const dn = nowInfo.dancer;
+  const holds = dancer ? dancer.holds.map(h => h.heldMs).concat(dn.state === 'pose' ? [dn.heldMs] : []) : [];
+  tiles.dancer = {on: dn.state === 'pose', st: dn.state === 'pose' ? `${sideName(dn.raised)} foot up, ${secs(dn.heldMs)}` : dn.state === 'getting' ? 'getting into it' : '', ct: holds.length, sub: holds.length ? `longest ${secs(Math.max(...holds))}` : 'not yet'};
+  const sk = nowInfo.sky;
+  const skyHolds = sky ? sky.holds.map(h => h.heldMs).concat(sk.stage === 3 ? [sk.heldMs] : []) : [];
+  const furthest = sky && sky.segs.length ? Math.max(...sky.segs.map(x => x.stage)) : 0;
+  tiles.sky = {on: sk.stage > 0, st: sk.stage ? `stage ${sk.stage} of 3` : '', ct: skyHolds.length, sub: skyHolds.length ? `longest ${secs(Math.max(...skyHolds))}` : furthest ? `got to stage ${furthest}` : 'not yet'};
+  return tiles;
+}
+function drawAll(){
+  const tiles = movementTiles();
+  for (const m of MOVE_UI){
+    const t = tiles[m.key], el = $('tile_' + m.key);
+    el.classList.toggle('on', t.on);
+    if (tileCounts[m.key] !== undefined && t.ct > tileCounts[m.key]){ el.classList.remove('flash'); void el.offsetWidth; el.classList.add('flash'); }
+    tileCounts[m.key] = t.ct;
+    $('st_' + m.key).textContent = t.st;
+    $('ct_' + m.key).textContent = t.ct;
+    $('sub_' + m.key).textContent = t.sub;
+  }
+  drawTimeline();
+}
+function drawTimeline(){
+  const cv = $('tlCv'), {ctx, w, h} = fit(cv);
+  const span = Number($('tlSpan').value);
+  let t0, t1;
+  if (mode === 'live'){
+    const now = performance.now() - liveT0;
+    t1 = span ? Math.max(span, now) : Math.max(10000, now);
+    t0 = span ? Math.max(0, now - span) : 0;
+  } else { t0 = 0; t1 = Math.max(1000, ...FEET.map(f => samples[f].length ? samples[f][samples[f].length - 1].t : 0)); }
+  const pad = {l: 108, r: 12, t: 4, b: 20};
+  const laneH = (h - pad.t - pad.b) / MOVE_UI.length;
+  const X = t => pad.l + (t - t0) / (t1 - t0) * (w - pad.l - pad.r);
+  const lane = Object.fromEntries(MOVE_UI.map((m, i) => [m.key, i]));
+  const y0 = k => pad.t + lane[k] * laneH;
+  ctx.font = '12px system-ui, sans-serif'; ctx.textBaseline = 'middle';
+  MOVE_UI.forEach((m, i) => {
+    const y = pad.t + i * laneH;
+    ctx.fillStyle = i % 2 ? '#0e1117' : '#0b0d12'; ctx.fillRect(pad.l, y, w - pad.l - pad.r, laneH);
+    ctx.fillStyle = m.color; ctx.beginPath(); ctx.arc(10, y + laneH / 2, 4, 0, 7); ctx.fill();
+    ctx.fillStyle = '#c9cfdb'; ctx.textAlign = 'left'; ctx.fillText(m.name, 20, y + laneH / 2);
+  });
+  const stepS = [1, 2, 5, 10, 15, 30, 60, 120, 300].find(v => (t1 - t0) / 1000 / v <= 8) || 600;
+  ctx.strokeStyle = '#2a2f3a'; ctx.fillStyle = '#8d95a8'; ctx.font = '11px system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'alphabetic';
+  for (let s = Math.ceil(t0 / 1000 / stepS) * stepS; s * 1000 <= t1; s += stepS){
+    const x = X(s * 1000);
+    ctx.beginPath(); ctx.moveTo(x, pad.t); ctx.lineTo(x, h - pad.b); ctx.stroke();
+    ctx.fillText(s >= 60 ? `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}` : `${s} s`, x, h - 5);
+  }
+  const bar = (k, from, to, color, alpha, text, textColor) => {
+    if (to < t0 || from > t1) return;
+    const x0 = Math.max(pad.l, X(from)), x1 = Math.min(w - pad.r, X(to)), y = y0(k);
+    ctx.save(); ctx.globalAlpha = alpha; ctx.fillStyle = color;
+    ctx.beginPath(); ctx.roundRect(x0, y + laneH * 0.2, Math.max(4, x1 - x0), laneH * 0.6, 4); ctx.fill(); ctx.restore();
+    if (text && x1 - x0 > 12){ ctx.fillStyle = textColor || '#0e1014'; ctx.font = 'bold 11px system-ui, sans-serif'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.fillText(text, x0 + 4, y + laneH / 2); }
+  };
+  const color = Object.fromEntries(MOVE_UI.map(m => [m.key, m.color]));
+  for (const g of gaitSegs) bar(g.kind, g.from, g.to, color[g.kind], 0.9);
+  const nowT = mode === 'live' ? performance.now() - liveT0 : t1;
+  if (dancer){
+    for (const d of dancer.holds) bar('dancer', d.since, d.end, color.dancer, 0.9, d.raised);
+    if (dancer.active) bar('dancer', dancer.active.since, nowT, color.dancer, 0.9, dancer.active.raised);
+  }
+  if (sky) for (const sg of sky.segs) bar('sky', sg.from, sg.to === null ? nowT : sg.to, color.sky, [0, 0.35, 0.65, 1][sg.stage], String(sg.stage));
+  // Left above, right below the lane's middle: both shoes count the same spin at about the same time.
+  const dot = (k, t, letter) => {
+    if (t < t0 || t > t1) return;
+    const x = X(t), y = y0(k) + laneH / 2 + (letter === 'L' ? -1 : letter === 'R' ? 1 : 0) * laneH * 0.16;
+    ctx.fillStyle = color[k]; ctx.beginPath(); ctx.arc(x, y, Math.min(7.5, laneH * 0.32), 0, 7); ctx.fill();
+    ctx.fillStyle = '#0e1014'; ctx.font = 'bold 10px system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(letter, x, y + 0.5);
+  };
+  const letter = f => f === 'both' ? 'B' : f;
+  for (const sp of spinEvents) dot('spin', sp.t, sp.foot);
+  for (const e of hopEvents) dot(e.kind === 'stomp' ? 'stomp' : 'jump', e.t, letter(e.foot));
+  if (mode === 'live'){ const x = X(nowT); ctx.strokeStyle = '#e9ebf1'; ctx.globalAlpha = 0.5; ctx.beginPath(); ctx.moveTo(x, pad.t); ctx.lineTo(x, h - pad.b); ctx.stroke(); ctx.globalAlpha = 1; }
+  ctx.textBaseline = 'alphabetic';
+}
+
+function drawSky(){
+  if (!sky) return;
+  const pts = FEET.map(f => ({color: COLOR[f], pts: samples[f].filter(s => Number.isFinite(s.flip)).map(s => ({t: s.t, v: s.flip}))}));
+  const nowT = mode === 'live' ? performance.now() - liveT0 : Infinity;
+  const marks = sky.segs.map(sg => ({t: sg.from, v: 170, text: String(sg.stage), color: '#8fd8ff'}));
+  const g = drawSeries($('skyFlipCv'), pts, {lo: 0, hi: 180, lines: [{v: T.skyStage2Flip}, {v: T.skyFlip, color: '#8fd8ff'}], marks});
+  const cv = $('skyFlipCv'), ctx = cv.getContext('2d'), hh = cv.getBoundingClientRect().height;
+  ctx.save();
+  for (const sg of sky.segs){ ctx.globalAlpha = [0, 0.08, 0.14, 0.22][sg.stage]; ctx.fillStyle = '#8fd8ff'; const x0 = g.X(sg.from), x1 = g.X(sg.to === null ? Math.min(nowT, timeRange()[1]) : sg.to); ctx.fillRect(x0, 10, Math.max(2, x1 - x0), hh - 28); }
+  ctx.restore();
+  const sk = mode === 'live' ? sky.now(performance.now() - liveT0) : {stage: 0};
+  for (const n of [1, 2, 3]) $('sky' + n).classList.toggle('on', sk.stage >= n);
+  const holds = sky.holds.map(h => h.heldMs).concat(sk.stage === 3 ? [sk.heldMs] : []);
+  $('skyN').textContent = holds.length;
+  $('skyBest').textContent = secs(holds.length ? Math.max(...holds) : 0);
+  $('skyNow').textContent = sk.stage === 3 ? `Both feet up, held ${secs(sk.heldMs)} (left ${Math.round(sk.flipL)}°, right ${Math.round(sk.flipR)}°).`
+    : sk.stage ? `Stage ${sk.stage}: ${skyStageText(sk.stage, sk.lead)}.` : 'Feet down.';
+  const vals = {skyStage2Flip: T.skyStage2Flip, skyFlip: T.skyFlip, skyHoldS: T.skyHoldMs / 1000, skyClimbDeg: T.skyClimbDeg, skyClimbS: T.skyClimbMs / 1000,
+    skySlowDps: T.skySlowDps, skyGyro: T.skyGyro, skyDownFlip: T.skyDownFlip, skyGraceS: T.skyGraceMs / 1000, skyWaitS: T.skyWaitMs / 1000};
+  for (const [k, v] of Object.entries(vals)) document.querySelectorAll('.t-' + k).forEach(x => x.textContent = v);
+  const list = sky.segs.slice(-30).reverse();
+  $('skyBody').innerHTML = list.length
+    ? list.map(sg => `<tr><td>${(sg.from / 1000).toFixed(2)} s</td><td>${sg.stage} of 3</td><td>${sg.to === null ? 'now' : secs(sg.to - sg.from)}</td><td>${skyStageText(sg.stage, sg.lead)}</td></tr>`).join('')
+    : '<tr><td colspan="4" style="color:var(--mute)">No stages yet.</td></tr>';
+}
+
+function drawHops(){
+  if (!hopper) return;
+  const pts = key => FEET.map(f => ({color: COLOR[f], pts: samples[f].filter(s => Number.isFinite(s[key])).map(s => ({t: s.t, v: s[key]}))}));
+  const letter = {stomp: 'S', jump: 'J'};
+  const marks = hopEvents.map(e => ({t: e.t, v: Math.min(9, Math.max(e.g || T.landG, T.landG)), text: letter[e.kind], color: e.foot === 'both' ? '#e9ebf1' : COLOR[e.foot]}));
+  drawSeries($('hopImpactCv'), pts('g'), {lo: 0, hi: 13, lines: [{v: T.landG}, {v: T.jumpG, color: '#e9ebf1'}, {v: T.stompG, color: '#ff7ad9'}, {v: 1, dash: [1, 0], color: '#2a2f3a'}], marks});
+  const offRest = FEET.map(f => ({color: COLOR[f], pts: samples[f].filter(s => Number.isFinite(s.flip)).map(s => ({t: s.t, v: hopper.restFlip.off(f, s.flip)}))}));
+  drawSeries($('hopFlipCv'), offRest, {lo: 0, hi: 60, lines: [{v: T.plantFlip}]});
+  const rest = hopper.restFlip.rest;
+  $('restAngles').textContent = FEET.every(f => rest[f] === null) ? 'not learned yet (stand still for a second)' : FEET.map(f => `${sideName(f)} ${rest[f] === null ? 'not learned' : Math.round(rest[f]) + '°'}`).join(', ');
+  const n = (k, f) => hopEvents.filter(e => e.kind === k && (!f || e.foot === f)).length;
+  $('stompNL').textContent = n('stomp', 'L'); $('stompNR').textContent = n('stomp', 'R');
+  $('jumpN').textContent = n('jump');
+  $('jumpSplit').textContent = `both feet ${n('jump', 'both')}, left foot ${n('jump', 'L')}, right foot ${n('jump', 'R')}`;
+  const last = hopEvents[hopEvents.length - 1];
+  $('hopNow').textContent = last ? `Last: ${last.kind} ${last.foot === 'both' ? 'both feet' : sideName(last.foot) + ' foot'} at ${(last.t / 1000).toFixed(1)} s.` : 'Nothing yet.';
+  $('shoeStomps').textContent = `left ${shoeStomps.L}, right ${shoeStomps.R}`;
+  for (const k of ['stompG', 'plantFlip', 'plantGyro', 'plantHitG', 'landG', 'jumpG']) document.querySelectorAll('.t-' + k).forEach(x => x.textContent = T[k]);
+  for (const k of ['hopRepeatMs', 'jumpPairMs']) document.querySelectorAll('.t-' + k).forEach(x => x.textContent = T[k] / 1000);
+  const list = hopEvents.slice(-30).reverse();
+  $('hopBody').innerHTML = list.length
+    ? list.map(e => `<tr><td>${(e.t / 1000).toFixed(2)} s</td><td>${e.kind}</td><td class="${e.foot === 'both' ? '' : e.foot}">${e.foot === 'both' ? 'both' : NAME[e.foot]}</td><td>${e.why}</td></tr>`).join('')
+    : '<tr><td colspan="4" style="color:var(--mute)">No stomps or jumps yet.</td></tr>';
+}
+
+function drawDancer(){
+  if (!dancer) return;
+  const pts = key => FEET.map(f => ({color: COLOR[f], pts: samples[f].filter(s => Number.isFinite(s[key])).map(s => ({t: s.t, v: s[key]}))}));
+  const off = mode === 'live' ? (liveT0 || 0) - logT0 : 0;
+  const holds = dancer.holds.concat(dancer.active ? [Object.assign({}, dancer.active, {end: dancer.active.lastOk})] : []);
+  const marks = holds.map(h => ({t: h.since, v: Math.min(175, h.maxFlip), text: `${h.raised === 'L' ? 'L' : 'R'} ${h.maxFlip >= T.dancerSoleFlip ? 'sole' : 'toe'} up`, color: COLOR[h.raised]}));
+  const g = drawSeries($('flipCv'), pts('flip'), {lo: 0, hi: 180, lines: [{v: T.dancerStandFlip}, {v: T.dancerRaiseFlip}, {v: T.dancerSoleFlip, color: '#f2c94c'}], marks});
+  const cv = $('flipCv'), ctx = cv.getContext('2d');
+  ctx.save(); ctx.globalAlpha = 0.12;
+  for (const h of holds){ ctx.fillStyle = COLOR[h.raised]; const x0 = g.X(h.since), x1 = g.X(h.end || h.lastOk); ctx.fillRect(x0, 10, Math.max(2, x1 - x0), cv.getBoundingClientRect().height - 28); }
+  ctx.restore();
+  drawSeries($('dPitchCv'), pts('pitch'), {lo: -90, hi: 90, symmetric: true, lines: [{v: 0, dash: [1, 0], color: '#8d95a8'}, {v: 60}, {v: -60}]});
+  const now = mode === 'live' ? dancer.now(performance.now() - liveT0) : {state: 'none'};
+  const holding = now.state === 'pose' ? [{raised: now.raised, heldMs: now.heldMs}] : [];
+  const all = dancer.holds.concat(holding);
+  $('dancerNL').textContent = all.filter(h => h.raised === 'L').length;
+  $('dancerNR').textContent = all.filter(h => h.raised === 'R').length;
+  const best = Math.max(0, ...all.map(h => h.heldMs));
+  $('dancerBest').textContent = `${(best / 1000).toFixed(1)} s`;
+  $('dancerNow').textContent = now.state === 'pose'
+    ? `In the pose: ${sideName(now.raised)} foot raised, ${now.kind === 'sole' ? 'sole' : 'toe'} to the sky, held ${(now.heldMs / 1000).toFixed(1)} s.`
+    : now.state === 'getting' ? `Getting into it: ${sideName(now.raised)} foot raised ${(now.heldMs / 1000).toFixed(1)} s of ${T.dancerHoldMs / 1000} s.` : 'Not in the pose.';
+  for (const [id, v] of [['dRaiseText', T.dancerRaiseFlip], ['dSoleText', T.dancerSoleFlip], ['dStandText', T.dancerStandFlip], ['dHoldText', T.dancerHoldMs / 1000], ['dGraceText', T.dancerGraceMs / 1000]]) $(id).textContent = v;
+  document.querySelectorAll('.dStand2').forEach(n => n.textContent = T.dancerStandFlip);
+  document.querySelectorAll('.dRaise2').forEach(n => n.textContent = T.dancerRaiseFlip);
+  document.querySelectorAll('.dSole2').forEach(n => n.textContent = T.dancerSoleFlip);
+  const list = dancer.holds.slice(-20).reverse();
+  $('dancerBody').innerHTML = list.length
+    ? list.map(h => `<tr><td>${(h.since / 1000).toFixed(2)} s</td><td class="${h.raised}">${NAME[h.raised]}</td><td>${h.kind === 'sole' ? 'sole' : 'toe'}</td><td>${(h.heldMs / 1000).toFixed(1)} s</td><td>flip up to ${Math.round(h.maxFlip)}°, standing on the ${sideName(h.stand)} foot, wobble ${Math.round(h.rollMax - h.rollMin)}°</td></tr>`).join('')
+    : '<tr><td colspan="5" style="color:var(--mute)">No holds yet.</td></tr>';
+}
+
+function drawSpin(){
+  const pts = key => FEET.map(f => ({color: COLOR[f], pts: samples[f].filter(s => Number.isFinite(s[key])).map(s => ({t: s.t, v: s[key]}))}));
+  const zero = {v: 0, dash: [1, 0], color: '#8d95a8'};
+  const num = new Map();
+  const seen = {L: 0, R: 0};
+  for (const sp of spinEvents) num.set(sp, ++seen[sp.foot]);
+  const marks = v => spinEvents.map(sp => ({t: sp.t, v: v(sp), text: `${sp.dir > 0 ? '↺' : '↻'} ${num.get(sp)}`, color: COLOR[sp.foot]}));
+  drawSeries($('spinYawCv'), pts('yaw'), {lo: -300, hi: 300, symmetric: true, lines: [{v: T.spinDps}, {v: -T.spinDps}, zero], marks: marks(sp => sp.dir * sp.peak)});
+  const lines = [zero];
+  for (let k = 0; k < 6; k++){ const d = T.spinDeg + 360 * k; lines.push({v: d}, {v: -d}); }
+  drawSeries($('spinAngleCv'), pts('angle'), {lo: -400, hi: 400, symmetric: true, lines, marks: marks(sp => sp.angle)});
+  $('spinDegText').textContent = T.spinDeg;
+  $('spinWinText').textContent = T.spinWindowMs / 1000;
+  $('spinDpsText').textContent = T.spinDps;
+  $('spinGapText').textContent = T.spinGapMs / 1000;
+  $('spinNL').textContent = seen.L;
+  $('spinNR').textContent = seen.R;
+  $('spinNB').textContent = Math.max(seen.L, seen.R);
+  const turning = FEET.filter(f => spinTrackers[f] && spinTrackers[f].turning && Math.abs(spinTrackers[f].angle) >= 45)
+    .map(f => `${NAME[f]} turning ${spinTrackers[f].angle > 0 ? 'left' : 'right'}: ${Math.round(Math.abs(spinTrackers[f].angle))}°, next spin at ${spinTrackers[f].nextAt()}°`);
+  $('spinNow').textContent = mode === 'live' && turning.length ? turning.join('. ') + '.' : 'Not turning.';
+  const own = f => shoeSpins[f] === null ? '-' : shoeSpins[f];
+  $('spinCounts').textContent = `Shoe's own spin count, for comparison: left ${own('L')}, right ${own('R')}.`;
+  const list = spinEvents.slice(-30).reverse();
+  $('spinBody').innerHTML = list.length
+    ? list.map(sp => `<tr><td>${(sp.t / 1000).toFixed(2)} s</td><td class="${sp.foot}">${NAME[sp.foot]} #${num.get(sp)}</td><td>${spinDirText(sp)}</td><td>360 number ${sp.inTurn} of this turn, ${Math.round(Math.abs(sp.angle))}° so far, this 360 in ${Math.round(sp.ms)} ms, fastest ${Math.round(sp.peak)} °/s</td></tr>`).join('')
+    : '<tr><td colspan="4" style="color:var(--mute)">No spins yet.</td></tr>';
+}
+
+// ---------- side steps ----------
+function kindText(s){
+  if (s.move) return `part of a ${s.move}`;
+  if (s.kind === 'walk') return 'walking';
+  if (s.kind === 'side') return `side ${s.dir > 0 ? 'right →' : 'left ←'}`;
+  return 'small';
+}
+
+// One graph of a value per shoe over the same time window as the gyro graph.
+function drawSeries(cv, series, opts){
+  const {ctx, w, h} = fit(cv);
+  const [t0, t1] = timeRange();
+  const pad = {l:42, r:10, t:10, b:18};
+  let lo = opts.lo, hi = opts.hi;
+  for (const sr of series) for (const p of sr.pts) if (p.t >= t0){ if (p.v > hi) hi = p.v; if (p.v < lo) lo = p.v; }
+  if (opts.symmetric){ const m = Math.max(Math.abs(lo), Math.abs(hi)); lo = -m; hi = m; }
+  const X = t => pad.l + (t - t0) / (t1 - t0) * (w - pad.l - pad.r);
+  const Y = v => pad.t + (1 - (v - lo) / (hi - lo || 1)) * (h - pad.t - pad.b);
+  axes(ctx, w, h, t0, t1, lo, hi, pad);
+  for (const ln of opts.lines || []){
+    if (ln.v < lo || ln.v > hi) continue;
+    ctx.save(); ctx.strokeStyle = ln.color || '#8d95a8'; ctx.setLineDash(ln.dash || [5, 4]);
+    ctx.beginPath(); ctx.moveTo(pad.l, Y(ln.v)); ctx.lineTo(w - pad.r, Y(ln.v)); ctx.stroke(); ctx.restore();
+  }
+  for (const sr of series){
+    ctx.strokeStyle = sr.color; ctx.lineWidth = 1.4; ctx.beginPath();
+    let on = false;
+    for (const p of sr.pts){
+      if (p.t < t0) continue;
+      const x = X(p.t), y = Y(p.v);
+      if (!on){ ctx.moveTo(x, y); on = true; } else ctx.lineTo(x, y);
+    }
+    ctx.stroke();
+  }
+  for (const m of opts.marks || []){
+    if (m.t < t0 || m.t > t1) continue;
+    ctx.fillStyle = m.color; ctx.font = 'bold 14px system-ui, sans-serif'; ctx.textAlign = 'center';
+    const ty = Y(m.v) + (m.v >= 0 ? -6 : 16);
+    ctx.fillText(m.text, X(m.t), Math.min(h - pad.b - 4, Math.max(pad.t + 12, ty)));
+  }
+  return {X, Y};
+}
+
+function drawSide(){
+  const pts = (key, fn) => FEET.map(f => ({color: COLOR[f], pts: samples[f].filter(s => Number.isFinite(s[key])).map(s => ({t: s.t, v: fn ? fn(s[key]) : s[key]}))}));
+  const zero = {v: 0, dash: [1, 0], color: '#2a2f3a'};
+  const marks = steps.filter(s => s.kind === 'side').map(s => ({t: s.t, v: (s.sideFirst || 1) * (s.sidePeak || T.sideG), text: s.dir > 0 ? '→' : '←', color: COLOR[s.foot]}));
+  drawSeries($('pitchCv'), pts('pitch'), {lo: -30, hi: 30, symmetric: true, lines: [zero]});
+  drawSeries($('sideCv'), pts('push'), {lo: -1, hi: 1, symmetric: true, lines: [{v: T.sideG}, {v: -T.sideG}, zero], marks});
+  drawSeries($('impactCv'), pts('g'), {lo: 0, hi: 3, lines: [{v: T.heelG}, {v: 1, dash: [1, 0], color: '#2a2f3a'}]});
+  drawSeries($('heightCv'), pts('dist', v => Math.min(200, v)), {lo: 0, hi: 120, lines: [{v: T.laserWarnMm, color: '#f5554a'}]});
+  drawSeries($('rollCv'), pts('roll'), {lo: -30, hi: 30, symmetric: true, lines: [zero]});
+  drawSeries($('yawCv'), pts('yaw'), {lo: -200, hi: 200, symmetric: true, lines: [zero]});
+  $('sideGText').textContent = T.sideG;
+  $('fwdGText').textContent = T.fwdG;
+}
+
+function renderSideList(){
+  const list = steps.filter(s => s.kind === 'side').slice(-30).reverse();
+  $('sideBody').innerHTML = list.length
+    ? list.map(s => `<tr><td>${(s.t / 1000).toFixed(2)} s</td><td class="${s.foot}">${NAME[s.foot]}</td><td>${s.dir > 0 ? 'right →' : 'left ←'}</td><td>${s.sidePeak.toFixed(2)} g, first push ${s.sideFirst > 0 ? '+' : '−'}</td></tr>`).join('')
+    : '<tr><td colspan="4" style="color:var(--mute)">No side steps yet.</td></tr>';
+  renderFbList();
+}
+
+function fbText(s){ return s.fb > 0 ? 'forward ↑' : s.fb < 0 ? 'backward ↓' : '—'; }
+function renderFbList(){
+  const bt = steps.filter(s => s.kind !== 'side').map(s => Object.assign({src: 'Bluetooth', at: s.t + (liveT0 || 0) - logT0}, s));
+  const us = usb.steps.filter(s => s.kind !== 'side').map(s => Object.assign({src: 'USB', at: s.t}, s));
+  const all = bt.concat(us).sort((x, y) => x.at - y.at).slice(-40).reverse();
+  $('fbCounts').textContent = `Bluetooth: ${bt.length} front-to-back steps (direction needs USB). USB: ${us.filter(s => s.fb > 0).length} forward, ${us.filter(s => s.fb < 0).length} backward, ${us.filter(s => !s.fb).length} not clear.`;
+  $('fbBody').innerHTML = all.length
+    ? all.map(s => `<tr><td>${(s.at / 1000).toFixed(2)} s</td><td class="${s.foot}">${NAME[s.foot]}</td><td>${s.src}</td><td>${s.src === 'USB' ? fbText(s) : '— (no forward axis)'}</td><td>${s.kind === 'walk' ? 'walking swing' : 'small step'}${s.src === 'USB' && s.fwdPeak !== null ? `, forward axis ${s.fwdPeak.toFixed(2)} g` : ''}</td></tr>`).join('')
+    : '<tr><td colspan="5" style="color:var(--mute)">No front-to-back steps yet.</td></tr>';
+}
+
+let markOpen = null;
+function mark(kind){
+  const note = $('markNote').value.trim();
+  const at = ((performance.now() - logT0) / 1000).toFixed(2);
+  if (kind === 'start'){
+    markOpen = {at, note};
+    logEvent(null, `MARK START${note ? ': ' + note : ''}`);
+    logApp('thresholds at mark: ' + thresholdText() + `, USB forward axis left ${fwdName('L')}, right ${fwdName('R')}`);
+    $('markInfo').textContent = `Marked start at ${at} s${note ? ' (' + note + ')' : ''}. Do the moves, then Mark end and Save log.`;
+  } else {
+    logEvent(null, `MARK END${note ? ': ' + note : ''}`);
+    $('markInfo').textContent = `Marked end at ${at} s` + (markOpen ? ` (started ${markOpen.at} s)` : '') + '. Save log to keep it.';
+    markOpen = null;
+  }
+}
+
+// ---------- USB: X, Y and Z from each shoe on its own cable ----------
+const USB_SHOES = {};
+for (const f of FEET) USB_SHOES[f] = {foot: f, port: null, writer: null, mode: null, series: {}, grav: null, counter: null, steps: []};
+const usbAxis = foot => Number($('fwdAxis' + foot).value) || 0;
+const usbSign = foot => Number($('fwdSign' + foot).value) === -1 ? -1 : 1;
+const fwdName = foot => `${'XYZ'[usbAxis(foot)]} ${usbSign(foot) > 0 ? '+' : '−'}`;
+const usb = { get steps(){ return FEET.flatMap(f => USB_SHOES[f].steps); } };
+
+function usbReset(u){
+  u.series = {}; u.grav = null; u.steps = [];
+  u.counter = new StepCounter(u.foot, T, st => {
+    u.steps.push(st);
+    logEvent(u.foot, `USB ${NAME[u.foot].toLowerCase()} step (${st.kind === 'side' ? 'side' : st.fb > 0 ? 'forward' : st.fb < 0 ? 'backward' : 'direction not clear'}, started ${(st.t / 1000).toFixed(2)} s): ${st.why}`);
+    scheduleDraw();
+  });
+}
+
+function usbStatus(){
+  $('usbInfo').textContent = FEET.map(f => {
+    const u = USB_SHOES[f];
+    return `${NAME[f]}: ${u.port ? (u.mode === '7' ? 'connected, key 7' : u.mode === '2' ? 'connected, key 2' : 'connected, starting') : 'not connected'}`;
+  }).join('. ') + '.';
+}
+
+async function connectUSB(foot){
+  if (!('serial' in navigator)){ $('usbInfo').textContent = 'USB needs Chrome or Edge, opened from localhost.'; return; }
+  const u = USB_SHOES[foot];
+  try{ u.port = await navigator.serial.requestPort(); await u.port.open({baudRate: 115200}); }
+  catch(e){ u.port = null; $('usbInfo').textContent = e.name === 'NotFoundError' ? 'No USB device picked.' : `USB error: ${e.message}. Is the Arduino Serial Monitor open?`; return; }
+  const enc = new TextEncoderStream(); enc.readable.pipeTo(u.port.writable).catch(() => {});
+  u.writer = enc.writable.getWriter();
+  usbReset(u);
+  logApp(`${NAME[foot].toLowerCase()} shoe connected by USB`);
+  usbStatus();
+  setTimeout(() => usbMode(foot, '2'), 1500);
+  const dec = new TextDecoderStream(); u.port.readable.pipeTo(dec.writable).catch(() => {});
+  const reader = dec.readable.getReader(); let buf = '';
+  try{
+    while (true){
+      const {value, done} = await reader.read(); if (done) break;
+      buf += value; let i;
+      while ((i = buf.indexOf('\n')) >= 0){ usbLine(foot, buf.slice(0, i).trim()); buf = buf.slice(i + 1); }
+      if (buf.length > 2000) buf = '';
+    }
+  }catch(e){}
+  if (u.counter) u.counter.flush();
+  u.port = null; u.writer = null; u.mode = null;
+  usbStatus();
+  logApp(`${NAME[foot].toLowerCase()} shoe USB disconnected`);
+}
+
+async function usbMode(foot, key){
+  const u = USB_SHOES[foot];
+  if (!u.writer) return;
+  u.mode = key;
+  try{ await u.writer.write(key + '\n'); }catch(e){ $('usbInfo').textContent = `Could not send to the ${NAME[foot].toLowerCase()} shoe: ${e.message}`; return; }
+  logApp(`${NAME[foot].toLowerCase()} USB shoe set to serial key ${key}`);
+  usbStatus();
+}
+function usbModeAll(key){
+  const any = FEET.filter(f => USB_SHOES[f].writer);
+  if (!any.length){ $('usbInfo').textContent = 'Connect a shoe by USB first.'; return; }
+  for (const f of any) usbMode(f, key);
+}
+
+// The shoe's own way (xiao_foot GravityTracker and PoseTracker): gravity is a slow
+// average of the raw axes, up is along it, forward is the chosen board axis made level.
+// Forward movement is the raw reading minus gravity, along that forward line.
+function usbDirections(u, ax, ay, az){
+  const a = [ax, ay, az];
+  if (!u.grav) u.grav = a.slice();
+  for (let i = 0; i < 3; i++) u.grav[i] += 0.1 * (a[i] - u.grav[i]);
+  const g = u.grav, n = Math.hypot(g[0], g[1], g[2]) || 1;
+  const up = g.map(v => v / n);
+  const e = [0, 0, 0]; e[usbAxis(u.foot)] = usbSign(u.foot);
+  const d = e[0] * up[0] + e[1] * up[1] + e[2] * up[2];
+  let fwd = e.map((v, i) => v - d * up[i]);
+  const fn = Math.hypot(fwd[0], fwd[1], fwd[2]);
+  if (fn < 0.3) return null;
+  fwd = fwd.map(v => v / fn);
+  const lat = [up[1] * fwd[2] - up[2] * fwd[1], up[2] * fwd[0] - up[0] * fwd[2], up[0] * fwd[1] - up[1] * fwd[0]];
+  const lin = a.map((v, i) => v - g[i]);
+  const dot = (p, q) => p[0] * q[0] + p[1] * q[1] + p[2] * q[2];
+  return {fwd: dot(lin, fwd), side: dot(lin, lat), up: dot(lin, up)};
+}
+
+function usbLine(foot, line){
+  if (!line) return;
+  const u = USB_SHOES[foot];
+  if (line.startsWith('#')){ pushLog(foot, 'USB ' + line); return; }
+  const now = performance.now() - logT0;
+  const v = {};
+  for (const part of line.split(/[,\s]+/)){
+    const m = /^([A-Za-z0-9]+):(-?[\d.]+)$/.exec(part);
+    if (m) v[m[1]] = Number(m[2]);
+  }
+  const add = (k, val) => (u.series[k] = u.series[k] || []).push({t: now, v: val});
+  let extra = '';
+  if (Number.isFinite(v.ax) && Number.isFinite(v.ay) && Number.isFinite(v.az)){
+    u.mode = u.mode || '2';
+    add('ax', v.ax); add('ay', v.ay); add('az', v.az);
+    const d = usbDirections(u, v.ax, v.ay, v.az);
+    if (d){
+      add('fwd', d.fwd);
+      extra = ` | fwd:${d.fwd.toFixed(2)},side:${d.side.toFixed(2)},up:${d.up.toFixed(2)}`;
+      if (!u.counter) usbReset(u);
+      u.counter.push({t: now, g: Math.hypot(v.ax, v.ay, v.az), gyro: Math.hypot(v.gx || 0, v.gy || 0, v.gz || 0), dist: 0, flags: 0, steps: 0, pitch: 0, push: d.side, fwd: d.fwd});
+    }
+  } else if (Number.isFinite(v.side)){
+    add('side', v.side);
+    if (Number.isFinite(v.push100)) add('push', v.push100 / 100);
+  }
+  pushLog(foot, 'USB ' + line + extra);
+  for (const k of Object.keys(u.series)) while (u.series[k].length && u.series[k][0].t < now - LIVE_WINDOW - 1000) u.series[k].shift();
+  scheduleDraw();
+}
+
+// One graph of one quantity for both shoes, + above zero and − below, zero in the middle.
+function drawUsbAxis(cv, legend, key, label, lines, dashedKey){
+  const now = performance.now() - logT0;
+  const {ctx, w, h} = fit(cv);
+  const t0 = Math.max(0, now - LIVE_WINDOW), t1 = Math.max(LIVE_WINDOW, now), pad = {l:42, r:10, t:10, b:18};
+  let m = 1.5;
+  for (const f of FEET) for (const k of [key, dashedKey]) for (const p of (k && USB_SHOES[f].series[k]) || []) if (p.t >= t0) m = Math.max(m, Math.abs(p.v));
+  m = Math.ceil(m * 2) / 2;
+  const X = t => pad.l + (t - t0) / (t1 - t0) * (w - pad.l - pad.r);
+  const Y = v => pad.t + (1 - (v + m) / (2 * m)) * (h - pad.t - pad.b);
+  axes(ctx, w, h, t0, t1, -m, m, pad);
+  ctx.save(); ctx.strokeStyle = '#8d95a8'; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.moveTo(pad.l, Y(0)); ctx.lineTo(w - pad.r, Y(0)); ctx.stroke(); ctx.restore();
+  ctx.fillStyle = '#8d95a8'; ctx.font = '11px system-ui, sans-serif'; ctx.textAlign = 'left';
+  ctx.fillText('+', pad.l + 4, pad.t + 10); ctx.fillText('−', pad.l + 4, h - pad.b - 4);
+  for (const ln of lines || []){ ctx.save(); ctx.strokeStyle = '#8d95a8'; ctx.setLineDash([5, 4]); ctx.beginPath(); ctx.moveTo(pad.l, Y(ln)); ctx.lineTo(w - pad.r, Y(ln)); ctx.stroke(); ctx.restore(); }
+  const parts = [];
+  for (const f of FEET){
+    for (const [k, dash] of [[key, []], [dashedKey, [4, 3]]]){
+      if (!k) continue;
+      const pts = (USB_SHOES[f].series[k] || []).filter(p => p.t >= t0);
+      ctx.save(); ctx.strokeStyle = COLOR[f]; ctx.lineWidth = 1.4; ctx.setLineDash(dash); ctx.beginPath();
+      pts.forEach((p, i) => i ? ctx.lineTo(X(p.t), Y(p.v)) : ctx.moveTo(X(p.t), Y(p.v)));
+      ctx.stroke(); ctx.restore();
+    }
+    const s = USB_SHOES[f].series[key], last = s && s.length ? s[s.length - 1].v : null;
+    parts.push(`<span><i style="display:inline-block;width:14px;height:3px;background:${COLOR[f]};vertical-align:middle;margin-right:4px"></i>${NAME[f]} ${typeof label === 'function' ? label(f) : label}${last === null ? ': no USB data' : ': ' + (last >= 0 ? '+' : '') + last.toFixed(2) + ' g'}</span>`);
+  }
+  legend.innerHTML = parts.join('');
+}
+
+function drawUsb(){
+  drawUsbAxis($('usbXCv'), $('usbXLegend'), 'ax', 'X');
+  drawUsbAxis($('usbYCv'), $('usbYLegend'), 'ay', 'Y');
+  drawUsbAxis($('usbZCv'), $('usbZLegend'), 'az', 'Z');
+  drawUsbAxis($('usbFwdCv'), $('usbFwdLegend'), 'fwd', foot => `forward (board ${fwdName(foot)}, gravity removed)`, [T.fwdG, -T.fwdG]);
+  drawUsbAxis($('usbK7Cv'), $('usbK7Legend'), 'side', 'side (solid), push100 ÷ 100 (dashed)', [T.sideG, -T.sideG], 'push');
 }
 
 // ---------- wiring ----------
@@ -624,18 +1474,36 @@ $('calBtn').addEventListener('click', startCal);
 $('resetBtn').addEventListener('click', () => {
   if (mode === 'replay' && replayText) return runReplay(replayName, replayText);
   steps = [];
-  for (const f of FEET){ if (counters[f]){ counters[f].steps = []; } shoeFirst[f] = null; }
+  spinEvents = [];
+  for (const f of FEET){ if (counters[f]){ counters[f].steps = []; } shoeFirst[f] = null; shoeSpinFirst[f] = null; if (spinTrackers[f]) spinTrackers[f].spins = []; }
+  if (dancer){ dancer.holds = []; dancer.active = null; dancer.cand = null; }
+  hopEvents = []; if (hopper) hopper.events = []; shoeStomps = {L:0, R:0};
+  if (sky){ sky.holds = []; sky.segs = sky.segs.filter(sg => sg.to === null); }
+  gaitSegs = [];
+  logApp('counts reset');
   render();
 });
 $('resetT').addEventListener('click', () => {
   for (const [key] of FIELDS) $('f_' + key).value = DEFAULTS[key];
   $('f_learn').checked = false;
+  $('f_sideSignL').value = '1';
+  $('f_sideSignR').value = '1';
   if (cal){ cal = null; for (const f of FEET) if (counters[f]) counters[f].calibrating = false; }
-  $('calText').textContent = "Using Vinay's calibration: left swing line 170 °/s, right 150 °/s, landing at least 1.3 g.";
+  $('calText').textContent = "Using Vinay's calibration: swing line 150 °/s on both shoes, landing at least 1.3 g.";
   onThreshold();
 });
 $('f_learn').addEventListener('change', onThreshold);
+$('f_sideSignL').addEventListener('change', onThreshold);
+$('f_sideSignR').addEventListener('change', onThreshold);
 $('saveLog').addEventListener('click', saveLog);
+$('saveLog2').addEventListener('click', saveLog);
+$('markStart').addEventListener('click', () => mark('start'));
+$('markEnd').addEventListener('click', () => mark('end'));
+$('usbBtnL').addEventListener('click', () => connectUSB('L'));
+$('usbBtnR').addEventListener('click', () => connectUSB('R'));
+$('usbRaw').addEventListener('click', () => usbModeAll('2'));
+$('usbSide').addEventListener('click', () => usbModeAll('7'));
+for (const f of FEET) for (const id of ['fwdAxis', 'fwdSign']) $(id + f).addEventListener('change', () => { USB_SHOES[f].grav = null; logApp(`${NAME[f].toLowerCase()} USB forward axis set to ${fwdName(f)}`); });
 $('clearLog').addEventListener('click', () => { logLines.length = 0; render(); });
 $('file').addEventListener('change', () => { const f = $('file').files[0]; if (f) loadFile(f); });
 document.addEventListener('dragover', e => { e.preventDefault(); document.body.classList.add('drop'); });
@@ -646,6 +1514,8 @@ document.addEventListener('drop', e => {
   if (f) loadFile(f);
 });
 window.addEventListener('resize', scheduleDraw);
+$('tlSpan').addEventListener('change', scheduleDraw);
+buildTiles();
 newCounters();
 render();
 window.stepApp = {
@@ -653,6 +1523,16 @@ window.stepApp = {
   ingest, startCal, state: () => ({mode, cal}),
   packet: (foot, bytes) => ingest(foot, decode(new DataView(Uint8Array.from(bytes).buffer))),
   logText: () => logLines.map(fmtLine).join('\n'),
+  usbFeed: (foot, line) => { const u = USB_SHOES[foot]; if (!u.counter) usbReset(u); usbLine(foot, line); },
+  spins: () => spinEvents.map(sp => ({foot: sp.foot, dir: sp.dir, angle: Math.round(sp.angle), inTurn: sp.inTurn, ms: Math.round(sp.ms)})),
+  dancer: () => dancer ? {holds: dancer.holds.map(h => ({raised: h.raised, kind: h.kind, heldMs: Math.round(h.heldMs), maxFlip: h.maxFlip})), move: document.getElementById('nowMove').textContent} : null,
+  hops: () => hopEvents.map(e => ({kind: e.kind, foot: e.foot})),
+  hopMove: () => document.getElementById('nowMove').textContent,
+  tiles: () => Object.fromEntries(MOVE_UI.map(m => [m.key, {on: $('tile_' + m.key).classList.contains('on'), now: $('st_' + m.key).textContent, count: $('ct_' + m.key).textContent, sub: $('sub_' + m.key).textContent}])),
+  sky: () => sky ? {stage: sky.stage, holds: sky.holds.map(h => Math.round(h.heldMs)), stages: sky.segs.map(sg => sg.stage)} : null,
+  gait: () => gaitSegs.map(g => `${g.kind} ${(g.from / 1000).toFixed(1)}-${(g.to / 1000).toFixed(1)}`),
+  spinTotals: () => ({L: $('spinNL').textContent, R: $('spinNR').textContent, both: $('spinNB').textContent}),
+  usbSteps: () => usb.steps.map(s => ({foot: s.foot, kind: s.kind, fb: s.fb, fwdPeak: s.fwdPeak, sidePeak: s.sidePeak})),
 };
 </script>
 </body>
