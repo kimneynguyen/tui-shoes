@@ -8,17 +8,19 @@
 //   a small step (side steps, shuffles): the shoe moves, lands with at least heelG,
 //     then stays still for settleMs, with no walking swing counted around it.
 //
-// The swing line is learned per shoe: swingFrac times the median peak of its
-// last 10 swings, kept between swingMin and swingMax. Until 3 swings are seen it
-// uses that shoe's start line.
+// Each shoe's swing line is fixed at startLineL / startLineR (calibrated from
+// Vinay's walks). While calibrating, or with learn on, it is learned instead:
+// swingFrac times the median peak of that shoe's last 10 swings, kept between
+// swingMin and swingMax.
 
 (function (root) {
   const DEFAULTS = {
     swingMin: 120,      // °/s. The swing line never goes under this
     swingMax: 300,      // °/s. ...or over this
     swingFrac: 0.4,     // swing line = this × the shoe's typical swing peak
-    startLineL: 170,    // °/s. Left start line before it has learned (Vinay: left swings peak about 430)
-    startLineR: 150,    // °/s. Right start line (Vinay: right swings peak about 370)
+    startLineL: 170,    // °/s. Left swing line from Vinay's walks (his left swings peak about 430)
+    startLineR: 150,    // °/s. Right swing line from Vinay's walks (his right swings peak about 370)
+    learn: false,       // true = keep following the wearer's last 10 swings instead of the fixed lines
     swingMinMs: 100,    // a swing shorter than this is a bump
     mergeMs: 250,       // dips under the line shorter than this stay inside one swing
     swingCapMs: 900,    // one swing never lasts longer than this (Vinay's last about 700 ms)
@@ -71,9 +73,15 @@
     // so a softer walker than Vinay is not missed before the line is learned.
     line() {
       const T = this.T;
-      if (this.peaks.length >= 3) return clamp(T.swingFrac * median(this.peaks), T.swingMin, T.swingMax);
-      if (this.calibrating) return T.swingMin;
-      return clamp(this.startLine(), T.swingMin, T.swingMax);
+      if (this.calibrating || T.learn) {
+        if (this.peaks.length >= 3) return clamp(T.swingFrac * median(this.peaks), T.swingMin, T.swingMax);
+        if (this.calibrating) return T.swingMin;
+      }
+      return this.startLine();
+    }
+
+    learnedLine() {
+      return this.peaks.length >= 3 ? clamp(this.T.swingFrac * median(this.peaks), this.T.swingMin, this.T.swingMax) : null;
     }
 
     smallGyroLine() { return Math.max(this.T.smallGyro, this.noise ? this.noise.gyro * 4 : 0); }

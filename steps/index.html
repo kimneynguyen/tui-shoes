@@ -50,6 +50,9 @@ th{color:var(--mute);font-weight:600;position:sticky;top:0;background:var(--pane
 .scroll{max-height:320px;overflow:auto;border:1px solid var(--line);border-radius:8px}
 td.L{color:var(--L)} td.R{color:var(--R)}
 .drop{outline:2px dashed var(--ok);outline-offset:-6px}
+.label{font-size:12px;color:var(--mute);text-transform:uppercase;letter-spacing:.08em;margin-bottom:4px}
+.nowMove{font-size:38px;font-weight:750;letter-spacing:.01em}
+.nowMove.walk{color:var(--ok)} .nowMove.run{color:var(--bad)} .nowMove.still{color:var(--text)} .nowMove.off{color:var(--mute)}
 </style>
 </head>
 <body>
@@ -58,17 +61,18 @@ td.L{color:var(--L)} td.R{color:var(--R)}
   <a href="../sampler/">Sampler</a>
   <button class="L" id="bleL">Connect Left shoe</button>
   <button class="R" id="bleR">Connect Right shoe</button>
-  <label class="file"><button type="button">Open a log…</button><input id="file" type="file" accept=".txt,text/plain"></label>
-  <button type="button" data-log="logs/vinay-walk-1.txt">Vinay walk 1</button>
-  <button type="button" data-log="logs/vinay-walk-2.txt">Vinay walk 2</button>
-  <button type="button" data-log="logs/kimney-walk.txt">Kimney walk</button>
-  <button type="button" data-log="logs/side-steps.txt">Side steps</button>
-  <div class="status" id="status">Connect both shoes, or open a log to replay it.</div>
+  <div class="status" id="status">Connect both shoes, then walk.</div>
 </header>
 <main>
+  <section class="panel full now">
+    <div class="label">Movement now</div>
+    <div class="nowMove" id="nowMove">Not connected</div>
+    <div class="help" id="nowWhy">Connect the left and right shoes.</div>
+  </section>
+
   <section class="panel full">
     <h2>How a step is counted</h2>
-    <p class="help" style="margin:0">Each shoe counts its own steps from the gyro board. A <b>walking step</b> is one swing over that shoe's swing line, followed by a landing of at least 1.3 g. A <b>small step</b>, like a side step, is a short move that lands at 1.3 g or more and then stays still. The swing line is learned per shoe: 40% of that shoe's usual swing, never under 120 °/s. The laser is not used to count, because its height changes with the wearer, the floor, and the clip.</p>
+    <p class="help" style="margin:0">Calibrated to Vinay's two walks across a concrete room. Each shoe counts its own steps from the gyro board. A <b>walking step</b> is one swing over that shoe's swing line (left 170 °/s, right 150 °/s), followed by a landing of at least 1.3 g. A <b>small step</b>, like a side step, is a short move that lands at 1.3 g or more and then stays still. <b>Walking</b> means at least 2 steps in the last 3.5 s. The laser is not used to count, because its height changes with the wearer, the floor, and the clip.</p>
   </section>
 
   <section class="panel shoe" id="cardL">
@@ -99,13 +103,13 @@ td.L{color:var(--L)} td.R{color:var(--R)}
   </section>
 
   <section class="panel full">
-    <h2>Calibrate for a new wearer</h2>
+    <h2>Calibration</h2>
     <div class="row">
-      <button class="primary" id="calBtn">Calibrate: stand 3 s, then walk 10 steps</button>
       <button id="resetBtn">Reset counts</button>
+      <button id="calBtn">Calibrate for someone else: stand 3 s, then walk 10 steps</button>
     </div>
-    <div id="calText">Not calibrated. Using the lines learned from Vinay's walks until each shoe has seen 3 swings.</div>
-    <p class="help">Connect both shoes first. Calibration learns each shoe's still noise, then its usual swing from the next 10 steps. The lines keep following the last 10 swings after that.</p>
+    <div id="calText">Using Vinay's calibration: left swing line 170 °/s, right 150 °/s, landing at least 1.3 g.</div>
+    <p class="help">Vinay does not need to calibrate. For another wearer, connect both shoes and press Calibrate. It learns that person's swing from 10 steps, then fixes the new lines in the thresholds below.</p>
   </section>
 
   <section class="panel full">
@@ -118,14 +122,19 @@ td.L{color:var(--L)} td.R{color:var(--R)}
 
   <section class="panel full">
     <h2>Thresholds</h2>
-    <p class="help" style="margin:0 0 10px">Defaults come from Vinay's two walks across a concrete room. A change applies right away, and a loaded log is counted again.</p>
+    <p class="help" style="margin:0 0 10px">Defaults come from Vinay's two walks across a concrete room. A change applies right away.</p>
     <div class="fields" id="fields"></div>
+    <label class="help" style="display:block;margin-top:10px"><input type="checkbox" id="f_learn"> Keep learning: let each swing line follow the wearer's last 10 swings instead of staying fixed</label>
     <div class="row" style="margin-top:12px"><button id="resetT">Back to Vinay's values</button></div>
   </section>
 
   <section class="panel full">
     <h2>Steps <span class="help" id="stepTotal" style="margin:0"></span></h2>
     <div class="scroll"><table><thead><tr><th>Time</th><th>Shoe</th><th>Kind</th><th>Why</th></tr></thead><tbody id="stepBody"></tbody></table></div>
+    <div class="row" style="margin-top:10px">
+      <label class="file"><button type="button">Check a saved log…</button><input id="file" type="file" accept=".txt,text/plain"></label>
+      <span class="help" style="margin:0">Optional. Counts a log saved from the sampler with these thresholds. Connecting a shoe goes back to live.</span>
+    </div>
   </section>
 </main>
 <script src="stepcounter.js"></script>
@@ -141,11 +150,11 @@ const LIVE_WINDOW = 12000;
 const $ = id => document.getElementById(id);
 
 const FIELDS = [
-  ['swingFrac', 0.05, '', 'swing line share', 'Swing line = this × the shoe\'s usual swing peak.'],
-  ['swingMin', 10, '°/s', 'swing line at least', 'The line never goes under this.'],
-  ['swingMax', 10, '°/s', 'swing line at most', 'The line never goes over this.'],
-  ['startLineL', 10, '°/s', 'left start line', 'Used until the left shoe has seen 3 swings.'],
-  ['startLineR', 10, '°/s', 'right start line', 'Used until the right shoe has seen 3 swings.'],
+  ['swingFrac', 0.05, '', 'learned line share', 'When learning, the line = this × the shoe\'s usual swing peak.'],
+  ['swingMin', 10, '°/s', 'learned line at least', 'A learned line never goes under this.'],
+  ['swingMax', 10, '°/s', 'learned line at most', 'A learned line never goes over this.'],
+  ['startLineL', 10, '°/s', 'left swing line', 'Vinay\'s left swings peak about 430 °/s, so 40% of that.'],
+  ['startLineR', 10, '°/s', 'right swing line', 'Vinay\'s right swings peak about 370 °/s, so 40% of that.'],
   ['heelG', 0.05, 'g', 'landing at least', 'The step has to land this hard.'],
   ['heelWithinMs', 10, 'ms', 'landing within', 'How long after the swing the landing can come.'],
   ['mergeMs', 10, 'ms', 'dip inside one swing', 'A dip under the line shorter than this stays inside one swing.'],
@@ -190,6 +199,7 @@ function readT(){
     const v = parseFloat($('f_' + key).value);
     if (Number.isFinite(v)) t[key] = v;
   }
+  t.learn = $('f_learn').checked;
   return t;
 }
 
@@ -238,16 +248,8 @@ function runReplay(name, text){
   samples = rows;
   shoeCount = {L: shoeSteps(rows.L), R: shoeSteps(rows.R)};
   const span = Math.max(...FEET.map(f => rows[f].length ? rows[f][rows[f].length - 1].t : 0)) / 1000;
-  setStatus(`${name}: ${rows.L.length + rows.R.length} packets, ${span.toFixed(1)} s. Replayed with the thresholds below.`);
-  $('calText').textContent = 'Replaying a log. Calibration needs connected shoes.';
+  setStatus(`${name}: ${rows.L.length + rows.R.length} packets, ${span.toFixed(1)} s, counted with the thresholds below. Connect a shoe to go back to live.`);
   render();
-}
-
-async function loadUrl(url){
-  setStatus('Loading ' + url + '…');
-  const res = await fetch(url);
-  if (!res.ok) throw new Error(`Could not load ${url} (${res.status})`);
-  runReplay(url.split('/').pop(), await res.text());
 }
 
 function loadFile(file){
@@ -383,11 +385,15 @@ function calStill(foot, s){
 function finishCal(){
   const parts = FEET.map(f => {
     const c = counters[f];
+    const line = Math.round(c.learnedLine() || c.line());
     c.calibrating = false;
-    return `${NAME[f]}: swing line ${Math.round(c.line())} °/s (usual swing ${Math.round(c.typicalPeak())} °/s)`;
+    $('f_startLine' + f).value = line;
+    return `${NAME[f]}: swing line ${line} °/s (usual swing ${Math.round(c.typicalPeak())} °/s)`;
   });
   cal = null;
-  $('calText').textContent = 'Calibrated. ' + parts.join('. ') + '.';
+  T = readT();
+  for (const f of FEET) Object.assign(counters[f].T, T);
+  $('calText').textContent = 'Calibrated and fixed. ' + parts.join('. ') + '. "Back to Vinay\'s values" undoes it.';
 }
 
 // ---------- drawing ----------
@@ -499,7 +505,35 @@ function drawLaser(){
   }
 }
 
+const RUN_SPM = 150;
+function movement(){
+  if (mode === 'replay') return {cls:'off', text:'Saved log', why:'Counting a saved log. Connect a shoe to go back to live.'};
+  const nowAbs = performance.now();
+  const live = FEET.filter(f => lastPacket[f] && nowAbs - lastPacket[f] < 1500);
+  if (mode !== 'live' || !live.length) return {cls:'off', text:'Not connected', why:'Connect the left and right shoes.'};
+  const now = nowAbs - liveT0;
+  const recent = steps.filter(s => s.t >= now - 3500);
+  const missing = FEET.filter(f => !live.includes(f)).map(f => NAME[f].toLowerCase());
+  const note = missing.length ? ` Only the ${live.map(f => NAME[f].toLowerCase()).join(' and ')} shoe is sending; the ${missing.join(' and ')} shoe is not.` : '';
+  if (recent.length < 2) return {cls:'still', text:'Standing still', why:(recent.length ? '1 step in the last 3.5 s.' : 'No steps in the last 3.5 s.') + note};
+  const last = steps.filter(s => s.t >= now - 6000).sort((a, b) => a.t - b.t);
+  const gaps = [];
+  for (let i = 1; i < last.length; i++){ const g = last[i].t - last[i - 1].t; if (g > 0 && g <= 2000) gaps.push(g); }
+  const spm = gaps.length ? Math.round(60000 / median(gaps)) : 0;
+  const tail = last.slice(-6);
+  let turns = 0;
+  for (let i = 1; i < tail.length; i++) if (tail[i].foot !== tail[i - 1].foot) turns++;
+  const turnText = tail.length > 1 ? `feet took turns ${turns} of ${tail.length - 1} times` : '';
+  const running = spm >= RUN_SPM;
+  return {cls: running ? 'run' : 'walk', text: running ? 'Running' : 'Walking',
+          why: `${spm} steps/min, ${recent.length} steps in the last 3.5 s` + (turnText ? `, ${turnText}` : '') + '.' + note};
+}
+
 function render(){
+  const m = movement();
+  $('nowMove').textContent = m.text;
+  $('nowMove').className = 'nowMove ' + m.cls;
+  $('nowWhy').textContent = m.why;
   for (const f of FEET){
     const c = counters[f];
     const mine = steps.filter(s => s.foot === f);
@@ -507,8 +541,8 @@ function render(){
     $('kinds' + f).textContent = `${mine.filter(s => s.kind === 'walk').length} / ${mine.filter(s => s.kind === 'small').length}`;
     $('shoe' + f).textContent = shoeCount[f] === null ? '-' : String(shoeCount[f]);
     if (!c){ continue; }
-    const learned = c.peaks.length >= 3;
-    $('line' + f).textContent = `${Math.round(c.line())} °/s` + (learned ? ` (learned from ${c.peaks.length} swings)` : ' (start line)');
+    const learning = c.calibrating || c.T.learn;
+    $('line' + f).textContent = `${Math.round(c.line())} °/s` + (learning ? (c.peaks.length >= 3 ? ` (learning, ${c.peaks.length} swings)` : ' (learning)') : (Number(c.startLine()) === DEFAULTS['startLine' + f] ? " (Vinay's)" : ' (fixed)'));
     $('peak' + f).textContent = c.typicalPeak() ? `${Math.round(c.typicalPeak())} °/s` : '-';
     $('hit' + f).textContent = c.typicalHit() ? `${c.typicalHit().toFixed(2)} g` : '-';
     const fl = c.floor(), lift = c.typicalLift();
@@ -537,10 +571,13 @@ $('resetBtn').addEventListener('click', () => {
 });
 $('resetT').addEventListener('click', () => {
   for (const [key] of FIELDS) $('f_' + key).value = DEFAULTS[key];
+  $('f_learn').checked = false;
+  if (cal){ cal = null; for (const f of FEET) if (counters[f]) counters[f].calibrating = false; }
+  $('calText').textContent = "Using Vinay's calibration: left swing line 170 °/s, right 150 °/s, landing at least 1.3 g.";
   onThreshold();
 });
+$('f_learn').addEventListener('change', onThreshold);
 $('file').addEventListener('change', () => { const f = $('file').files[0]; if (f) loadFile(f); });
-document.querySelectorAll('button[data-log]').forEach(b => b.addEventListener('click', () => loadUrl(b.dataset.log).catch(e => setStatus(e.message))));
 document.addEventListener('dragover', e => { e.preventDefault(); document.body.classList.add('drop'); });
 document.addEventListener('dragleave', e => { if (e.target === document.documentElement || e.target === document.body) document.body.classList.remove('drop'); });
 document.addEventListener('drop', e => {
