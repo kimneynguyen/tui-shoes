@@ -74,6 +74,7 @@ const TUNING = {
   STOMP_FAST_MS: 450,           // gaps at or under this = fast stomps
   STOMP_SLOW_MS: 800,           // gaps at or over this = slow stomps. In between = medium
   OTHER_FOOT_DOWN_MS: 80,       // the other foot has been down at least this long (else it's a jump landing)
+  STOMP_MIN_G: 0,               // g. A stomp has to hit at least this hard (0 = take every shoe STOMP). Calibration sets it above this wearer's normal landings
 
   // Foot tap between two players: a sharp mostly-sideways spike on one shoe of
   // each player, close together, and neither shoe lands.
@@ -124,7 +125,7 @@ function newFoot(id){
   return { id, last:-1e9, d:null, down:false, downSince:0, upSince:0, state:STILL, pose:POSE_FLAT, poseSince:0,
     steps:0, spins:0, events:0, lastLand:null, lastEvent:0, pendingLand:null,
     pushPeak:0, sawAir:false, flip:0, prevFlip:0, gyro:0, yaw:0, yawPeak:0,
-    climbSince:0, climbFrom:0, flipHighSince:0, tapAt:-1e9 };
+    climbSince:0, climbFrom:0, flipHighSince:0, tapAt:-1e9, hitG:0, hitAt:-1e9 };
 }
 function newPair(a, b, player){
   return { a, b, player, lastStep:null, turns:[], running:false,
@@ -167,6 +168,8 @@ class MovementDetector {
     const prev = f.last;
     const dt = (!fresh && now > prev) ? Math.min(0.25, (now - prev) / 1000) : 0;
     f.last = now; f.d = d; f.state = d.state; f.yaw = d.yaw || 0; f.gyro = d.gyro || 0; f.flip = d.flip || 0;
+    // The shoe's STOMP arrives a packet or two after the hit, so keep the hardest recent hit.
+    if (!(now - f.hitAt <= 300) || (d.peakG || 0) >= f.hitG){ f.hitG = d.peakG || 0; f.hitAt = now; }
     if (fresh){
       f.down = down; f.downSince = f.upSince = now;
       f.steps = d.steps; f.spins = d.spins; f.events = d.events;
@@ -315,6 +318,11 @@ class MovementDetector {
     const name = FOOT_NAME[id];
     this.feet[id].lastEvent = ev;
     if (ev !== EVENT_STOMP) return;
+    const hit = Math.max(d && d.peakG || 0, now - this.feet[id].hitAt <= 300 ? this.feet[id].hitG : 0);
+    if (T.STOMP_MIN_G && hit < T.STOMP_MIN_G){
+      this.log(`${name} STOMP ignored: ${hit.toFixed(1)} g is under this wearer's stomp line (${T.STOMP_MIN_G} g)`);
+      return;
+    }
     if (both && !(o.down && now - o.downSince >= T.OTHER_FOOT_DOWN_MS)){
       this.log(`${name} STOMP ignored: ${FOOT_NAME[otherId]} foot was in the air too (a jump landing)`);
       return;

@@ -124,6 +124,16 @@ pre.log{background:#07080b;border:1px solid var(--line);border-radius:8px;height
 .sendrow{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:8px}
 .sendrow input[type=text]{flex:1;min-width:140px;font-family:ui-monospace,Menlo,monospace}
 .popped{padding:30px;text-align:center;color:var(--mute)}
+/* wearer calibration */
+.calSteps{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0 6px}
+.calStep{padding:5px 12px;border-radius:999px;border:1px solid var(--line);color:var(--mute);font-size:13px}
+.calStep.on{border-color:var(--accent);color:var(--text);box-shadow:0 0 10px rgba(165,139,255,.35)}
+.calStep.done{border-color:var(--ok);color:var(--ok)}
+#calMsg{font-size:22px;font-weight:700;margin:6px 0 2px;min-height:28px}
+table.calT{width:100%;border-collapse:collapse;font-size:13px;margin-top:8px;font-variant-numeric:tabular-nums}
+table.calT th,table.calT td{text-align:left;padding:5px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+table.calT th{color:var(--mute);font-weight:600}
+table.calT td.new{color:var(--ok);font-weight:650}
 </style>
 </head>
 <body>
@@ -134,6 +144,7 @@ pre.log{background:#07080b;border:1px solid var(--line);border-radius:8px;height
   <button class="R" id="bleR">Connect Right shoe</button>
   <button class="L2" id="bleL2">Connect Left 2</button>
   <button class="R2" id="bleR2">Connect Right 2</button>
+  <button id="calOpen" title="Have the wearer stand still, then walk 12 steps, to fit the thresholds to them">Calibrate wearer</button>
   <a href="gyro.html" style="color:var(--accent);font-size:13px">Gyro test page</a>
   <a href="log.html" style="color:var(--accent);font-size:13px">Log investigator</a>
   <button id="usbBtn" title="Plug a shoe's XIAO straight into this laptop to test without Bluetooth">USB</button>
@@ -154,6 +165,31 @@ pre.log{background:#07080b;border:1px solid var(--line);border-radius:8px;height
       <div id="nowSound" style="font-weight:650">-</div>
       <div class="row" style="grid-template-columns:70px 1fr 48px;margin-top:8px"><span class="help">Volume</span><input type="range" id="masterVol" min="0" max="100"><span class="num" id="masterVolN"></span></div>
     </div>
+  </section>
+
+  <section class="panel full" id="calPanel">
+    <h2>Wearer calibration <span class="tag" id="calWearer">No wearer calibrated: default thresholds, steps from the shoe's laser.</span></h2>
+    <div class="footrow">
+      <input type="text" id="calName" placeholder="Wearer's name" style="width:170px">
+      <select id="calPlayer"><option value="1">Player 1 (Left / Right)</option><option value="2">Player 2 (Left 2 / Right 2)</option></select>
+      <button class="primary" id="calStart">Start calibration</button>
+      <button id="calFinish" class="hidden">Finish now</button>
+      <button id="calCancel" class="hidden">Cancel</button>
+      <span style="flex:1"></span>
+      <select id="calProfiles"><option value="">Saved wearers…</option></select>
+      <button class="small" id="calUse">Use</button>
+      <button class="small" id="calDelete">Delete</button>
+      <label class="help">Steps from <select id="stepSource"><option value="laser">the shoe's laser</option><option value="gyro">the gyro, personalized</option></select></label>
+    </div>
+    <div class="calSteps">
+      <span class="calStep" id="calS1">1. Put on both shoes and connect them</span>
+      <span class="calStep" id="calS2">2. Stand still for 3 s</span>
+      <span class="calStep" id="calS3">3. Walk 12 steps at a normal pace</span>
+      <span class="calStep" id="calS4">4. Check and apply</span>
+    </div>
+    <div id="calMsg"></div>
+    <div id="calResult"></div>
+    <p class="help" style="margin:6px 0 0">When someone first puts on the shoes: type their name, press Start, have them stand still for 3 seconds, then walk 12 steps (at least 4 with each foot) at their own pace. The page measures how fast each shoe swings, how hard they land, their pace, and how far the shoes tilt while walking, and fits the thresholds to them. Steps then come from the gyro with their own swing lines, which does not depend on how high the laser sits. A walk cannot show a side step, a jump or hop, the dancer's pose, a spin or a foot tap, so those lines stay at the defaults. Saved wearers come back with Use.</p>
   </section>
 
   <section class="panel full" id="pressPanel">
@@ -309,6 +345,7 @@ pre.log{background:#07080b;border:1px solid var(--line);border-radius:8px;height
 <div class="flash" id="flash"></div>
 
 <script src="movements.js"></script>
+<script src="stepcounter.js"></script>
 <script>
 // ===================== constants =====================
 const SERVICE_UUID = '7b1e0001-5d2c-4c3b-9a41-50a1c5717e00';   // must match xiao_foot.ino
@@ -337,6 +374,214 @@ const $ = id => document.getElementById(id);
 
 // ===================== movement detection (sampler/movements.js) =====================
 const det = new MovementDetector({ requireTurns: load('requireTurns', true), onLog: text => logEvent(null, text) });
+
+// ===================== wearer calibration (sampler/stepcounter.js) =====================
+// Steps can come from the gyro (StepCounter, the same engine as steps/index.html) instead
+// of the shoe's laser counter. A calibration walk fits its swing lines, and a few of the
+// movement lines, to the person wearing the shoes.
+const { StepCounter } = window.Steps;
+const DET_DEFAULTS = Object.assign({}, det.T);
+const playerOf = id => id.endsWith('2') ? 2 : 1;
+const footOf = id => id[0];
+const median = a => { if (!a.length) return 0; const s = a.slice().sort((x, y) => x - y); const m = s.length >> 1; return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2; };
+const pct = (a, p) => { if (!a.length) return 0; const s = a.slice().sort((x, y) => x - y); return s[Math.min(s.length - 1, Math.floor(s.length * p))]; };
+let profiles = load('profiles', {});
+let activeProfile = load('activeProfile', {1: null, 2: null});
+let stepSource = load('stepSource', {1: 'laser', 2: 'laser'});
+const gyro = {};
+function makeGyroCounter(id){
+  const prof = profiles[activeProfile[playerOf(id)]];
+  gyro[id] = {count: 0, lastT: null, stride: 0, last: null};
+  gyro[id].counter = new StepCounter(footOf(id), prof ? prof.stepT : {}, st => {
+    const g = gyro[id];
+    g.stride = g.lastT !== null && st.t - g.lastT <= 2000 ? Math.round(st.t - g.lastT) : 0;
+    g.lastT = st.t; g.last = st; g.count = (g.count + 1) & 0xffff;
+  });
+}
+SHOE_IDS.forEach(makeGyroCounter);
+function gyroSample(d, now){
+  return {t: now, g: d.peakG, gyro: d.gyro, dist: d.distMm, flags: d.flags, push: d.push, yaw: d.yaw, pitch: d.pitch, roll: d.roll, flip: d.flip, steps: d.steps};
+}
+
+let cal = null;
+function calMsg(text){ $('calMsg').textContent = text; }
+function calStage(n){ for (let i = 1; i <= 4; i++) $('calS' + i).className = 'calStep' + (i < n ? ' done' : i === n ? ' on' : ''); }
+function calButtons(running){
+  $('calStart').classList.toggle('hidden', running);
+  $('calCancel').classList.toggle('hidden', !running);
+  $('calFinish').classList.toggle('hidden', !(running && cal && cal.phase === 'walk' && cal.steps.length >= 6));
+}
+
+function calStart(){
+  const player = Number($('calPlayer').value) === 2 ? 2 : 1;
+  const ids = player === 1 ? ['L', 'R'] : ['L2', 'R2'];
+  const name = $('calName').value.trim() || `Player ${player}`;
+  const now = performance.now();
+  const off = ids.filter(id => !isLive(feet[id], now));
+  calStage(1);
+  $('calResult').innerHTML = '';
+  if (off.length){ calMsg(`Connect the ${off.map(id => FOOT_NAME[id].toLowerCase()).join(' and ')} shoe first.`); return; }
+  cal = {player, ids, name, phase: 'still', since: null, still: {}, walk: {}, counters: {}, steps: []};
+  for (const id of ids){ cal.still[id] = []; cal.walk[id] = []; }
+  calStage(2); calButtons(true);
+  calMsg('Stand still…');
+  logApp(`calibration started for ${name} (player ${player}): stand still 3 s, then walk 12 steps`);
+}
+
+function calSample(id, s){
+  if (cal.phase === 'still'){
+    if (s.gyro > 60 || Math.abs(s.g - 1) > 0.25){
+      cal.since = null; for (const x of cal.ids) cal.still[x] = [];
+      calMsg('Moved. Stand still for 3 seconds…'); return;
+    }
+    if (cal.since === null) cal.since = s.t;
+    cal.still[id].push(s);
+    const left = 3000 - (s.t - cal.since);
+    if (left > 0){ calMsg(`Stand still… ${(left / 1000).toFixed(1)} s`); return; }
+    cal.phase = 'walk';
+    for (const x of cal.ids){
+      const c = new StepCounter(footOf(x), {}, st => calStep(x, st));
+      c.calibrating = true;
+      c.setNoise(cal.still[x]);
+      cal.counters[x] = c;
+    }
+    calStage(3); calButtons(true);
+    calMsg('Now walk 12 steps at a normal pace, then stop.');
+    logApp('calibration: standing still measured, now walking');
+    return;
+  }
+  if (cal.phase === 'walk'){ cal.walk[id].push(s); cal.counters[id].push(s); }
+}
+
+function calStep(id, st){
+  if (!cal || cal.phase !== 'walk') return;
+  cal.steps.push(Object.assign({id}, st));
+  const n = x => cal.steps.filter(s => s.id === x).length;
+  const [a, b] = cal.ids;
+  calMsg(`Walk… ${cal.steps.length} of 12 steps (left ${n(a)}, right ${n(b)}).`);
+  calButtons(true);
+  if (cal.steps.length >= 12 && n(a) >= 4 && n(b) >= 4) calDone();
+}
+
+function calDone(){
+  if (!cal || cal.phase !== 'walk') return;
+  for (const x of cal.ids) cal.counters[x].flush();
+  cal.phase = 'review';
+  cal.profile = calProfile(cal);
+  calStage(4); calButtons(false);
+  calMsg(cal.profile ? `Done. Check ${cal.name}'s numbers below, then Apply.` : 'Not enough walking steps to fit the lines. Start again and walk at least 4 steps with each foot.');
+  if (cal.profile) calShowResult(cal.profile);
+  logApp(cal.profile ? `calibration measured for ${cal.name}: ${calSummary(cal.profile)}` : 'calibration had too few walking steps');
+}
+
+function calCancel(){
+  cal = null; calButtons(false); calStage(0); calMsg('Calibration cancelled.'); $('calResult').innerHTML = '';
+}
+
+// What a walk can tell, and the lines it sets.
+function calProfile(c){
+  const [a, b] = c.ids;
+  const per = {};
+  for (const id of c.ids){
+    const walks = c.steps.filter(s => s.id === id && s.kind === 'walk');
+    const st = c.still[id], wk = c.walk[id];
+    const times = c.steps.filter(s => s.id === id).map(s => s.t).sort((x, y) => x - y);
+    const strides = []; for (let i = 1; i < times.length; i++){ const g = times[i] - times[i - 1]; if (g >= 250 && g <= 2000) strides.push(g); }
+    const floor = median(st.map(s => s.dist).filter(v => v > 0 && v < 400));
+    per[id] = {
+      swings: walks.length, peak: median(walks.map(s => s.peak)), hit: median(walks.map(s => s.hit)), strides,
+      noiseGyro: pct(st.map(s => s.gyro), 0.95), noiseG: pct(st.map(s => Math.abs(s.g - 1)), 0.95),
+      restFlip: median(st.map(s => s.flip || 0)), floor,
+      flipMax: pct(wk.map(s => s.flip || 0), 0.98), pushP90: pct(wk.map(s => Math.abs(s.push || 0)), 0.9), yawP95: pct(wk.map(s => Math.abs(s.yaw || 0)), 0.95),
+    };
+  }
+  if (per[a].swings < 3 || per[b].swings < 3) return null;
+  const strides = per[a].strides.concat(per[b].strides);
+  const walkSpm = strides.length ? Math.round(120000 / median(strides)) : 0;
+  const land = median(c.steps.filter(s => s.kind === 'walk').map(s => s.hit));
+  const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+  const swingLine = id => clamp(Math.round(0.4 * per[id].peak / 10) * 10, 120, 300);
+  const runSpm = walkSpm ? clamp(Math.round(walkSpm * 1.4), 120, 175) : DET_DEFAULTS.RUN_SPM;
+  const flipMax = Math.max(per[a].flipMax, per[b].flipMax);
+  const skyStage2 = Math.max(70, Math.round((flipMax + 20) / 5) * 5);
+  return {
+    name: c.name, player: c.player, at: Date.now(),
+    measured: {walkSpm, land: +land.toFixed(2), per},
+    stepT: {startLineL: swingLine(a), startLineR: swingLine(b), heelG: +clamp(0.45 * land, 1.2, 1.6).toFixed(2), learn: false},
+    detT: {
+      RUN_SPM: runSpm,
+      WALK_FAST_SPM: walkSpm ? clamp(Math.round(walkSpm * 1.1), 80, runSpm - 10) : DET_DEFAULTS.WALK_FAST_SPM,
+      STOMP_MIN_G: +clamp(1.4 * land, 3.5, 8).toFixed(1),
+      SKY_STAGE2_FLIP: skyStage2,
+      SKY_FLIP_DONE: Math.max(120, skyStage2 + 40),
+    },
+  };
+}
+function calSummary(p){
+  return `pace ${p.measured.walkSpm} steps/min, swing lines ${p.stepT.startLineL}/${p.stepT.startLineR} °/s, landing line ${p.stepT.heelG} g, run line ${p.detT.RUN_SPM}, fast walk ${p.detT.WALK_FAST_SPM}, stomp at least ${p.detT.STOMP_MIN_G} g, feet to sky ${p.detT.SKY_STAGE2_FLIP}/${p.detT.SKY_FLIP_DONE}°`;
+}
+
+function calShowResult(p){
+  const m = p.measured, [a, b] = p.player === 1 ? ['L', 'R'] : ['L2', 'R2'];
+  const A = m.per[a], B = m.per[b];
+  const was = k => det.T[k] ? det.T[k] : 'off';
+  const line = (k, v) => `<td>${was(k)}</td><td class="new">${v}</td>`;
+  const laser = id => m.per[id].floor ? `${Math.round(m.per[id].floor)} mm` + (m.per[id].floor < 40 ? ' (under the 40 mm minimum: the laser sits too low)' : '') : 'no reading';
+  $('calResult').innerHTML = `
+    <table class="calT">
+      <tr><th>Measured on ${p.name}</th><th>Value</th><th>Sets</th><th>Was</th><th>Now</th></tr>
+      <tr><td>Walking pace</td><td>${m.walkSpm} steps/min</td><td>Run line (steps/min)</td>${line('RUN_SPM', p.detT.RUN_SPM)}</tr>
+      <tr><td></td><td></td><td>Fast walk from (steps/min)</td>${line('WALK_FAST_SPM', p.detT.WALK_FAST_SPM)}</tr>
+      <tr><td>Swing speed, left / right</td><td>${Math.round(A.peak)} / ${Math.round(B.peak)} °/s</td><td>Gyro step line, left / right (°/s)</td><td>150 / 150</td><td class="new">${p.stepT.startLineL} / ${p.stepT.startLineR}</td></tr>
+      <tr><td>Landing, both feet</td><td>${m.land} g</td><td>Gyro step landing line (g)</td><td>1.3</td><td class="new">${p.stepT.heelG}</td></tr>
+      <tr><td></td><td></td><td>Stomp has to hit at least (g)</td>${line('STOMP_MIN_G', p.detT.STOMP_MIN_G)}</tr>
+      <tr><td>Tilt while walking, left / right</td><td>${Math.round(A.flipMax)} / ${Math.round(B.flipMax)}°</td><td>Feet to sky, stage 2 / 3 (°)</td><td>${det.T.SKY_STAGE2_FLIP} / ${det.T.SKY_FLIP_DONE}</td><td class="new">${p.detT.SKY_STAGE2_FLIP} / ${p.detT.SKY_FLIP_DONE}</td></tr>
+      <tr><td>Standing still, left / right</td><td>${Math.round(A.noiseGyro)} / ${Math.round(B.noiseGyro)} °/s, ${A.noiseG.toFixed(2)} / ${B.noiseG.toFixed(2)} g off 1 g</td><td>Small-step lines follow this noise</td><td></td><td></td></tr>
+      <tr><td>Laser floor, left / right</td><td>${laser(a)}; ${laser(b)}</td><td>Not used for gyro steps</td><td></td><td></td></tr>
+      <tr><td>Sideways push / turning while walking</td><td>${A.pushP90.toFixed(1)} / ${B.pushP90.toFixed(1)} g, ${Math.round(A.yawP95)} / ${Math.round(B.yawP95)} °/s</td><td>Side step, jump, hop, dancer, spin, tap stay at the defaults (a walk does not show them)</td><td></td><td></td></tr>
+    </table>
+    <div class="btns"><button class="primary" id="calApply">Apply and save ${p.name}</button><button id="calDiscard">Discard</button></div>`;
+  $('calApply').onclick = () => { calApply(p); cal = null; };
+  $('calDiscard').onclick = () => { cal = null; $('calResult').innerHTML = ''; calStage(0); calMsg('Discarded. The thresholds did not change.'); };
+}
+
+function calApply(p){
+  profiles[p.name] = p; save('profiles', profiles);
+  activeProfile[p.player] = p.name; save('activeProfile', activeProfile);
+  stepSource[p.player] = 'gyro'; save('stepSource', stepSource);
+  useProfile(p.player, p.name);
+  calStage(5);
+  calMsg(`${p.name} applied. Steps now come from the gyro with ${p.name}'s swing lines.`);
+  logApp(`calibration applied for ${p.name} (player ${p.player}): ${calSummary(p)}`);
+}
+
+// Movement lines are shared by both players, so they follow player 1's wearer.
+function useProfile(player, name){
+  const p = profiles[name];
+  const ids = player === 1 ? ['L', 'R'] : ['L2', 'R2'];
+  activeProfile[player] = p ? name : null; save('activeProfile', activeProfile);
+  for (const id of ids) makeGyroCounter(id);
+  if (player === 1){
+    Object.assign(det.T, p ? p.detT : {
+      WALK_FAST_SPM: DET_DEFAULTS.WALK_FAST_SPM, STOMP_MIN_G: DET_DEFAULTS.STOMP_MIN_G,
+      SKY_STAGE2_FLIP: DET_DEFAULTS.SKY_STAGE2_FLIP, SKY_FLIP_DONE: DET_DEFAULTS.SKY_FLIP_DONE });
+    setRunSpm(p ? p.detT.RUN_SPM : DET_DEFAULTS.RUN_SPM);
+  }
+  calRender();
+}
+
+function calRender(){
+  const sel = $('calProfiles');
+  const names = Object.keys(profiles).sort();
+  sel.innerHTML = '<option value="">Saved wearers…</option>' + names.map(n => `<option value="${n.replace(/"/g, '&quot;')}">${n}</option>`).join('');
+  const parts = [1, 2].map(pl => {
+    const n = activeProfile[pl], p = n && profiles[n];
+    if (!p && stepSource[pl] !== 'gyro') return pl === 1 ? 'Player 1: defaults, steps from the laser' : '';
+    return `Player ${pl}: ${p ? `${n}, calibrated ${new Date(p.at).toLocaleString([], {month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit'})}` : 'defaults'}, steps from the ${stepSource[pl] === 'gyro' ? 'gyro' : 'laser'}`;
+  }).filter(Boolean);
+  $('calWearer').textContent = parts.join('. ') + '.';
+  $('stepSource').value = stepSource[Number($('calPlayer').value) === 2 ? 2 : 1];
+}
 
 // ===================== feet (for the display) =====================
 function emptyData(){ return {state:0, spins:0, flags:0, spinPct:0, push:0, steps:0, stepMs:0, pitch:0, roll:0, peakG:0, gyro:0, yaw:0, event:0, events:0, pose:0, air10:0, move:0, distMm:0, liftMs:0, flip:0}; }
@@ -368,12 +613,18 @@ function ingest(id, d, src, rawLine){
   const landed = f.seen && f.wasUp && !up && !!(d.flags & 0x20) && d.liftMs >= 40;
   f.wasUp = up; f.seen = true;
   const forDet = Object.assign({}, d, { air10: Math.min(255, Math.round((d.liftMs || 0) / 10)) });
+  const smp = gyroSample(d, now);
+  gyro[id].counter.push(smp);
+  if (cal && cal.ids.includes(id)) calSample(id, smp);
+  const fromGyro = stepSource[playerOf(id)] === 'gyro';
   const shoeDelta = fd.d ? (d.steps - fd.steps + 65536) % 65536 : 0;
-  if (landed && shoeDelta === 0 && fd.d) forDet.steps = (fd.steps + 1) & 0xffff;
+  if (fromGyro){ forDet.steps = gyro[id].count; forDet.stepMs = gyro[id].stride; }
+  else if (landed && shoeDelta === 0 && fd.d) forDet.steps = (fd.steps + 1) & 0xffff;
   const stepDelta = fd.d && det.isLive(id, now) ? (forDet.steps - fd.steps + 65536) % 65536 : 0;
   if (stepDelta > 0 && stepDelta < 10){
     stepMarks.push({t:now, id});
-    logEvent(id, `${FOOT_NAME[id]} landing #${forDet.steps} (distance ${d.distMm} mm, ${d.liftMs} ms off the floor` + (d.stepMs ? `, ${d.stepMs} ms after this foot's last landing` : '') + ')');
+    if (fromGyro) logEvent(id, `${FOOT_NAME[id]} step #${forDet.steps} from the gyro (${gyro[id].last ? gyro[id].last.why : ''})`);
+    else logEvent(id, `${FOOT_NAME[id]} landing #${forDet.steps} (distance ${d.distMm} mm, ${d.liftMs} ms off the floor` + (d.stepMs ? `, ${d.stepMs} ms after this foot's last landing` : '') + ')');
   }
   det.ingest(id, forDet, now);
 }
@@ -1363,7 +1614,36 @@ setInterval(() => {
 setInterval(drawMonitor, 100);
 setInterval(sampleRates, 100);
 (function frame(){ drawPlay(); if (tab === 'play') drawPressure(performance.now()); requestAnimationFrame(frame); })();
-window.shoeApp = {feet, det, rateHist, setRunSpm, ingest, decodePacket, parseCsv, slots, slotForFileName, noDataFor, updateStatus, showTab, connTest:{state:conn, found:connFound, gatt:connGatt, notify:connNotify, packet:connPacket, drop:connDrop, fail:connFail, text:() => connLines.map(connLineText).join('\n'), verdict:(id) => connVerdict(id, performance.now()), render:renderConn}, get playing(){ return playing && playing.key; }, get started(){ return started; }};
+// ---------- wearer calibration wiring ----------
+$('calOpen').onclick = () => { showTab('play'); $('calPanel').scrollIntoView({behavior: 'smooth', block: 'start'}); $('calName').focus(); };
+$('calStart').onclick = calStart;
+$('calCancel').onclick = calCancel;
+$('calFinish').onclick = calDone;
+$('calPlayer').onchange = calRender;
+$('calUse').onclick = () => {
+  const name = $('calProfiles').value; if (!name) return;
+  const player = Number($('calPlayer').value) === 2 ? 2 : 1;
+  stepSource[player] = 'gyro'; save('stepSource', stepSource);
+  useProfile(player, name);
+  calMsg(`Using ${name} for player ${player}.`);
+  logApp(`wearer ${name} used for player ${player}: ${calSummary(profiles[name])}`);
+};
+$('calDelete').onclick = () => {
+  const name = $('calProfiles').value; if (!name) return;
+  delete profiles[name]; save('profiles', profiles);
+  for (const pl of [1, 2]) if (activeProfile[pl] === name) useProfile(pl, null);
+  calRender(); calMsg(`${name} deleted.`);
+};
+$('stepSource').onchange = () => {
+  const player = Number($('calPlayer').value) === 2 ? 2 : 1;
+  stepSource[player] = $('stepSource').value === 'gyro' ? 'gyro' : 'laser'; save('stepSource', stepSource);
+  calRender();
+  logApp(`player ${player} steps now come from the ${stepSource[player]}`);
+};
+if (activeProfile[1] && profiles[activeProfile[1]]) Object.assign(det.T, profiles[activeProfile[1]].detT, {RUN_SPM: det.T.RUN_SPM});
+calRender();
+
+window.shoeApp = {cal: () => cal, profiles: () => profiles, stepSource: () => stepSource, gyro, feet, det, rateHist, setRunSpm, ingest, decodePacket, parseCsv, slots, slotForFileName, noDataFor, updateStatus, showTab, connTest:{state:conn, found:connFound, gatt:connGatt, notify:connNotify, packet:connPacket, drop:connDrop, fail:connFail, text:() => connLines.map(connLineText).join('\n'), verdict:(id) => connVerdict(id, performance.now()), render:renderConn}, get playing(){ return playing && playing.key; }, get started(){ return started; }};
 </script>
 </body>
 </html>
