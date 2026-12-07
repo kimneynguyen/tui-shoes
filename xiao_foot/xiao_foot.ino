@@ -96,20 +96,37 @@ void allowNotify() {
   if (cccd) cccd->setNotifications(true);
 }
 
+// Negotiated link size. 23 is the Bluetooth default (20 bytes of payload).
+// A notify longer than that is rejected whole, so pitch, roll and distance
+// never arrive. The C6 usually agrees a larger size; the C3 often stays at 23.
+volatile uint16_t peerMtu = 23;
+
 class ServerCB : public BLEServerCallbacks {
-  void noteConnect() { connected = true; allowNotify(); }
+  void noteConnect() {
+    connected = true;
+    peerMtu = 23;
+    allowNotify();
+    BLEDevice::setMTU(64);   // ask again after the link is up (the C3 ignores the earlier call)
+  }
   void onConnect(BLEServer *s) override { noteConnect(); }
 #if defined(CONFIG_BLUEDROID_ENABLED)
   void onConnect(BLEServer *s, esp_ble_gatts_cb_param_t *param) override { noteConnect(); }
+  void onMtuChanged(BLEServer *s, esp_ble_gatts_cb_param_t *param) override {
+    if (param && param->mtu.mtu >= 23) peerMtu = param->mtu.mtu;
+  }
 #endif
 #if defined(CONFIG_NIMBLE_ENABLED)
   void onConnect(BLEServer *s, ble_gap_conn_desc *desc) override { noteConnect(); }
+  void onMtuChanged(BLEServer *s, ble_gap_conn_desc *desc, uint16_t mtu) override {
+    if (mtu >= 23) peerMtu = mtu;
+  }
 #endif
   void onDisconnect(BLEServer *s) override {
     // Bluedroid still counts the client that is leaving. NimBLE has already
     // dropped it. Either way, one leftover client means we are still linked.
     uint32_t n = s ? s->getConnectedCount() : 0;
     connected = n > 1;
+    if (!connected) peerMtu = 23;
     BLEDevice::startAdvertising();   // let the laptop reconnect
   }
 };
@@ -153,9 +170,15 @@ void startBluetooth() {
   adv->setAdvertisementData(advData);
   adv->setScanResponseData(scanData);
   adv->setScanResponse(true);
-  // Loudest the C6 can send, so a shoe inside a case or behind a leg is still heard.
+  // Loudest this chip can send, so a shoe inside a case or behind a leg is still heard.
+  // The C6 can do +20 dBm. The C3 cannot; +9 dBm is its Bluetooth maximum.
+#if defined(CONFIG_IDF_TARGET_ESP32C3)
+  BLEDevice::setPower(ESP_PWR_LVL_P9, ESP_BLE_PWR_TYPE_DEFAULT);
+  BLEDevice::setPower(ESP_PWR_LVL_P9, ESP_BLE_PWR_TYPE_ADV);
+#else
   BLEDevice::setPower(ESP_PWR_LVL_P20, ESP_BLE_PWR_TYPE_DEFAULT);
   BLEDevice::setPower(ESP_PWR_LVL_P20, ESP_BLE_PWR_TYPE_ADV);
+#endif
   BLEDevice::startAdvertising();
 }
 
@@ -207,7 +230,22 @@ void sendBluetooth() {
   // sent nothing. The page then sat on the last sample.
   if (!linkUp()) return;
   allowNotify();
-  dataChar->setValue((uint8_t *)&pkt, sizeof(pkt));
+  // The stack drops the whole notify when it is longer than the link allows.
+  // It does not shorten it. Distance, pitch and roll sit in the first 20 bytes,
+  // which is all a default link can carry. The rest follows once the laptop
+  // agrees a larger size.
+  size_t n = sizeof(pkt);
+  uint16_t mtu = peerMtu;
+  if (mtu < 23) mtu = 23;
+  size_t cap = (size_t)mtu - 3;
+  if (n > cap) n = cap;
+  static size_t told = 0;
+  if (n != told) {
+    told = n;
+    Serial.print(F("# bluetooth sending ")); Serial.print(n);
+    Serial.print(F(" bytes (link MTU ")); Serial.print(mtu); Serial.println(')');
+  }
+  dataChar->setValue((uint8_t *)&pkt, n);
   dataChar->notify();
   notifications++;
 }
@@ -270,7 +308,9 @@ void readSensors(uint32_t now, float dt) {
   steps.beginSample();
 
 #if USE_IMU
+  static uint8_t imuMiss = 0;
   if (imu.ok && imu.read()) {
+    imuMiss = 0;
     gravity.update(imu.ax, imu.ay, imu.az);
     yawDps = gravity.yawRate(imu.gx, imu.gy, imu.gz);
     spin.update(now, yawDps, dt);
@@ -280,6 +320,8 @@ void readSensors(uint32_t now, float dt) {
     peakG = fmaxf(peakG, imu.accelG());
     air.update(now, imu.accelG());
     events.update(now, motion.state, steps, pose, gravity, imu.ax, imu.ay, imu.az, imu.gyroDps(), yawDps);
+  } else if (imu.ok) {
+    if (++imuMiss >= 25) { imu.ok = false; imuMiss = 0; }   // ~250 ms of misses, then it counts as unplugged
   } else if (now - lastImuRetry > 2000) {
     lastImuRetry = now;          // unplugged? keep trying
     if (imu.begin()) Serial.println(F("# gyro found again"));
@@ -314,8 +356,8 @@ void fillPacket(uint32_t now) {
   pkt.pitch   = (int8_t)constrain(pose.pitch, -127.0f, 127.0f);
   pkt.roll    = (int8_t)constrain(pose.roll, -127.0f, 127.0f);
   pkt.peakG   = (uint8_t)constrain(peakG * 16, 0.0f, 255.0f);
-  pkt.gyro    = (uint8_t)constrain(imu.gyroDps() / 8, 0.0f, 255.0f);
-  pkt.yaw8    = (int8_t)constrain(yawDps / YAW_PER_UNIT, -127.0f, 127.0f);
+  pkt.gyro    = imu.ok ? (uint8_t)constrain(imu.gyroDps() / 8, 0.0f, 255.0f) : 0;
+  pkt.yaw8    = imu.ok ? (int8_t)constrain(yawDps / YAW_PER_UNIT, -127.0f, 127.0f) : 0;
   pkt.flip    = (uint8_t)constrain(pose.flip, 0.0f, 180.0f);
   pkt.event   = events.last;
   pkt.events  = events.count;
@@ -519,6 +561,7 @@ void setup() {
 #if (USE_IMU || USE_TOF) && !DEMO_MODE
   Wire.begin(SDA_PIN, SCL_PIN);
   Wire.setClock(100000);               // same clock the gyro already used
+  Wire.setTimeOut(100);                // the distance sensor holds the clock; a short wait drops the reading
 #endif
 #if USE_IMU && !DEMO_MODE
   imu.begin();
