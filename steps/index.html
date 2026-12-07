@@ -17,6 +17,7 @@ button{cursor:pointer}
 button:hover{border-color:var(--accent)}
 button.L{border-color:var(--L)} button.R{border-color:var(--R)}
 button.primary{background:var(--accent);border-color:var(--accent);color:#14111f;font-weight:650}
+button.small{padding:4px 9px;font-size:12px}
 input[type=number]{width:84px;padding:4px 8px;font-variant-numeric:tabular-nums}
 .file{position:relative;overflow:hidden;display:inline-block}
 .file input{position:absolute;inset:0;opacity:0;cursor:pointer}
@@ -61,6 +62,9 @@ td.L{color:var(--L)} td.R{color:var(--R)}
   <a href="../sampler/">Sampler</a>
   <button class="L" id="bleL">Connect Left shoe</button>
   <button class="R" id="bleR">Connect Right shoe</button>
+  <button id="saveLog" title="Every packet from both shoes, plus each step and each Walking / Standing still change, in the sampler's log format">Save log</button>
+  <button id="clearLog" class="small">Clear log</button>
+  <span class="help" id="logInfo" style="margin:0">0 lines</span>
   <div class="status" id="status">Connect both shoes, then walk.</div>
 </header>
 <main>
@@ -203,8 +207,11 @@ function readT(){
   return t;
 }
 
+let thresholdLogTimer = null;
 function onThreshold(){
   T = readT();
+  clearTimeout(thresholdLogTimer);
+  thresholdLogTimer = setTimeout(() => { if (mode === 'live') logApp('thresholds changed: ' + thresholdText()); }, 800);
   if (mode === 'replay' && replayText) runReplay(replayName, replayText);
   else { for (const f of FEET) if (counters[f]) Object.assign(counters[f].T, T); render(); }
 }
@@ -215,7 +222,12 @@ function newCounters(){
   for (const f of FEET) counters[f] = new StepCounter(f, T, s => { steps.push(s); onNewStep(s); });
 }
 
-function onNewStep(){
+function onNewStep(s){
+  if (mode === 'live'){
+    const n = steps.filter(x => x.foot === s.foot).length;
+    const at = ((liveT0 - logT0 + s.t) / 1000).toFixed(2);
+    logEvent(s.foot, `${NAME[s.foot]} step #${n} (${s.kind === 'walk' ? 'walking' : 'small'}, started ${at} s): ${s.why}`);
+  }
   if (cal && cal.phase === 'walk'){
     const n = steps.filter(s => s.t >= cal.walkFrom).length;
     if (n >= 10 && FEET.every(f => counters[f].peaks.length >= 3)) finishCal();
@@ -270,25 +282,63 @@ function startLive(){
   shoeFirst = {L:null, R:null};
   shoeCount = {L:null, R:null};
   newCounters();
+  logApp('step page live, thresholds: ' + thresholdText());
 }
 
+// 23 bytes, see xiao_foot/packet.h. raw keeps the bytes as the shoe sent them,
+// for the log line in the sampler's USB/BT CSV layout.
 function decode(v){
   const n = v.byteLength;
-  return {
-    flags: v.getUint8(2),
-    dist: n >= 6 ? v.getUint16(4, true) : 0,
-    steps: n >= 10 ? v.getUint16(8, true) : 0,
-    pitch: n >= 13 ? v.getInt8(12) : 0,
-    g: n >= 15 ? v.getUint8(14) / 16 : 0,
-    gyro: n >= 16 ? v.getUint8(15) * 8 : 0,
+  const u8 = i => n > i ? v.getUint8(i) : 0, i8 = i => n > i ? v.getInt8(i) : 0;
+  const raw = {
+    state: u8(0), spins: u8(1), flags: u8(2), push: i8(3),
+    dist: n >= 6 ? v.getUint16(4, true) : 0, lift: n >= 8 ? v.getUint16(6, true) : 0,
+    steps: n >= 10 ? v.getUint16(8, true) : 0, stepMs: u8(10) * 10, pose: u8(11),
+    pitch: i8(12), roll: i8(13), peak: u8(14), gyro8: u8(15), yaw: i8(16) * 8, flip: u8(17),
+    event: u8(18), events: u8(19), spinPct: u8(20), air10: u8(21), move: u8(22),
   };
+  return { flags: raw.flags, dist: raw.dist, steps: raw.steps, pitch: raw.pitch, g: raw.peak / 16, gyro: raw.gyro8 * 8, raw };
+}
+
+// tag,state,spins,push,steps,stepMs,pitch,roll,peakG,yawDps,gyro,flags,event,events,pose,air10,move,distMm,liftMs,flip
+function packetToCsv(foot, r){
+  return [foot, r.state, r.spins, r.push, r.steps, r.stepMs, r.pitch, r.roll, r.peak, r.yaw, r.gyro8, r.flags,
+          r.event, r.events, r.pose, r.air10, r.move, r.dist, r.lift, r.flip].join(',');
+}
+
+// ---------- log (same layout as the sampler's Save log) ----------
+const LOG_MAX = 60000;
+const logT0 = performance.now();
+const logLines = [];
+function pushLog(foot, text){
+  logLines.push({t: performance.now(), foot, text});
+  if (logLines.length > LOG_MAX) logLines.splice(0, logLines.length - LOG_MAX);
+}
+const logEvent = (foot, text) => pushLog(foot, '>>> ' + text);
+const logApp = text => pushLog(null, 'app ' + text);
+function fmtLine(l){ return `${((l.t - logT0) / 1000).toFixed(2).padStart(8)}  ${l.foot || ' '}  ${l.text}`; }
+function thresholdText(){
+  return FIELDS.map(([key, , unit, label]) => `${label} ${T[key]}${unit ? ' ' + unit : ''}`).join(', ') + (T.learn ? ', keep learning on' : '');
+}
+function saveLog(){
+  if (!logLines.length){ setStatus('Nothing to save yet. Connect the shoes first.'); return; }
+  const head = {t: performance.now(), foot: null, text: 'app thresholds at save: ' + thresholdText()};
+  const blob = new Blob([logLines.concat([head]).map(fmtLine).join('\n')], {type: 'text/plain'});
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `step-log-${new Date().toISOString().replace(/[:.]/g, '-')}.txt`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  setStatus(`Saved ${logLines.length} lines.`);
 }
 
 function ingest(foot, d){
   startLive();
   const now = performance.now();
   lastPacket[foot] = now;
+  if (d.raw) pushLog(foot, 'BT  ' + packetToCsv(foot, d.raw));
   const s = Object.assign({t: now - liveT0}, d);
+  delete s.raw;
   samples[foot].push(s);
   while (samples[foot].length && samples[foot][0].t < s.t - LIVE_WINDOW - 2000) samples[foot].shift();
   if (shoeFirst[foot] === null) shoeFirst[foot] = d.steps;
@@ -323,11 +373,13 @@ async function connect(id){
         ch.addEventListener('characteristicvaluechanged', onData);
         await ch.startNotifications();
         setStatus(`${NAME[foot]} shoe connected.`);
+        logApp(`${NAME[foot].toLowerCase()} shoe connected by Bluetooth (listed as "${dev.name || 'unnamed'}")`);
       } finally { busy = false; }
     };
     bleRun[foot] = run; bleDev[foot] = dev;
     dev.addEventListener('gattserverdisconnected', () => {
       setStatus(`${NAME[foot]} shoe dropped, reconnecting…`);
+      logApp(`${NAME[foot].toLowerCase()} shoe Bluetooth dropped, reconnecting`);
       setTimeout(() => run().catch(e => setStatus(`${NAME[foot]} reconnect failed: ${e.message}`)), 1200);
     });
     await run();
@@ -359,6 +411,7 @@ function startCal(){
   if (mode !== 'live' || !live.length){ $('calText').textContent = 'Connect the shoes first. Calibration needs live data.'; return; }
   cal = {phase:'still', since:null, buf:{L:[], R:[]}};
   $('calText').textContent = 'Stand still…';
+  logApp('calibration started: stand still 3 s, then walk 10 steps');
 }
 
 function calStill(foot, s){
@@ -394,6 +447,7 @@ function finishCal(){
   T = readT();
   for (const f of FEET) Object.assign(counters[f].T, T);
   $('calText').textContent = 'Calibrated and fixed. ' + parts.join('. ') + '. "Back to Vinay\'s values" undoes it.';
+  logApp('calibrated: ' + parts.join('; '));
 }
 
 // ---------- drawing ----------
@@ -529,8 +583,12 @@ function movement(){
           why: `${spm} steps/min, ${recent.length} steps in the last 3.5 s` + (turnText ? `, ${turnText}` : '') + '.' + note};
 }
 
+let lastMove = '';
 function render(){
   const m = movement();
+  if (mode === 'live' && m.text !== lastMove && m.cls !== 'off') logEvent(null, `${m.text.toUpperCase()}: ${m.why}`);
+  lastMove = m.text;
+  $('logInfo').textContent = `${logLines.length} log lines`;
   $('nowMove').textContent = m.text;
   $('nowMove').className = 'nowMove ' + m.cls;
   $('nowWhy').textContent = m.why;
@@ -577,6 +635,8 @@ $('resetT').addEventListener('click', () => {
   onThreshold();
 });
 $('f_learn').addEventListener('change', onThreshold);
+$('saveLog').addEventListener('click', saveLog);
+$('clearLog').addEventListener('click', () => { logLines.length = 0; render(); });
 $('file').addEventListener('change', () => { const f = $('file').files[0]; if (f) loadFile(f); });
 document.addEventListener('dragover', e => { e.preventDefault(); document.body.classList.add('drop'); });
 document.addEventListener('dragleave', e => { if (e.target === document.documentElement || e.target === document.body) document.body.classList.remove('drop'); });
@@ -588,7 +648,12 @@ document.addEventListener('drop', e => {
 window.addEventListener('resize', scheduleDraw);
 newCounters();
 render();
-window.stepApp = { counts: () => ({L: steps.filter(s => s.foot === 'L').length, R: steps.filter(s => s.foot === 'R').length}), ingest, startCal, state: () => ({mode, cal}) };
+window.stepApp = {
+  counts: () => ({L: steps.filter(s => s.foot === 'L').length, R: steps.filter(s => s.foot === 'R').length}),
+  ingest, startCal, state: () => ({mode, cal}),
+  packet: (foot, bytes) => ingest(foot, decode(new DataView(Uint8Array.from(bytes).buffer))),
+  logText: () => logLines.map(fmtLine).join('\n'),
+};
 </script>
 </body>
 </html>
