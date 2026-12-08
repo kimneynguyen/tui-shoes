@@ -1,0 +1,285 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Tilt check</title>
+<link rel="icon" href="data:,">
+<style>
+:root{--bg:#0e1014;--panel:#171a21;--line:#2a2f3a;--text:#e9ebf1;--mute:#8d95a8;--L:#3fd0c0;--R:#f5a54a;--accent:#a58bff;--ok:#4cc38a;--bad:#f5554a}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:14px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+header{display:flex;flex-wrap:wrap;gap:10px;align-items:center;padding:14px 20px;border-bottom:1px solid var(--line)}
+h1{font-size:18px;margin:0 8px 0 0}
+a{color:var(--accent);font-size:13px}
+button,select{background:#252a35;color:var(--text);border:1px solid var(--line);border-radius:8px;padding:7px 12px;font:inherit;cursor:pointer}
+button:hover{border-color:var(--accent)}
+button.L{border-color:var(--L)} button.R{border-color:var(--R)}
+button.on{background:var(--accent);border-color:var(--accent);color:#14111f;font-weight:650}
+.status{color:var(--mute);font-size:13px;margin-left:auto}
+main{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px;padding:14px 20px 40px;max-width:1320px;margin:0 auto}
+@media(max-width:900px){main{grid-template-columns:minmax(0,1fr)}.status{margin-left:0;width:100%}}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px 16px;min-width:0}
+.full{grid-column:1/-1}
+h2{margin:0 0 8px;font-size:15px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.help{color:var(--mute);font-size:13px;margin:6px 0 0}
+.dot{width:9px;height:9px;border-radius:50%;background:#4a4f5c;display:inline-block}
+.dot.live{background:var(--ok);box-shadow:0 0 8px var(--ok)}
+.dev{font-size:12px;color:var(--mute);font-weight:500}
+.nums{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;margin:8px 0}
+.num{background:#12151b;border:1px solid var(--line);border-radius:10px;padding:8px 10px}
+.num span{display:block;font-size:11px;color:var(--mute);text-transform:uppercase;letter-spacing:.06em}
+.num b{font-size:28px;font-weight:750;font-variant-numeric:tabular-nums}
+.num.big b{font-size:34px}
+.views{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.view{background:#0a0c10;border-radius:10px;padding:6px 8px;text-align:center}
+.view svg{width:100%;height:130px;display:block}
+.view div{font-size:12px;color:var(--mute)}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+canvas{width:100%;display:block;background:#0a0c10;border-radius:8px;margin-top:8px;height:200px}
+.legend{display:flex;flex-wrap:wrap;gap:14px;color:var(--mute);font-size:12px;margin-top:6px}
+table{width:100%;border-collapse:collapse;font-size:13px;font-variant-numeric:tabular-nums}
+th,td{text-align:left;padding:6px 8px;border-bottom:1px solid var(--line)}
+th{color:var(--mute);font-weight:600}
+td.ok{color:var(--ok)} td.bad{color:var(--bad)}
+.verdict{font-size:15px;font-weight:650;margin-top:10px}
+.verdict.ok{color:var(--ok)} .verdict.bad{color:#ffb04a}
+.rec{font-size:12px;color:var(--mute)}
+.rec b{color:var(--text)}
+</style>
+</head>
+<body>
+<header>
+  <h1>Tilt check</h1>
+  <button class="L" id="bleL">Connect Left shoe</button>
+  <button class="R" id="bleR">Connect Right shoe</button>
+  <button id="zero" title="Stand flat, then press: the current pitch and roll become 0 on this page">Zero (stand flat)</button>
+  <a href="index.html">Back to the step counter</a>
+  <div class="status" id="status">Connect both shoes, stand flat, press Zero, then try the moves below.</div>
+</header>
+<main>
+  <section class="panel" id="cardL"></section>
+  <section class="panel" id="cardR"></section>
+
+  <section class="panel full">
+    <h2>Pitch and roll, last 15 s <span class="help" style="margin:0 0 0 auto">Solid: pitch. Dashed: roll. Left teal, right orange. Shown with each shoe's preview turn.</span></h2>
+    <canvas id="cv"></canvas>
+    <div class="legend"><span>Pitch should move when the toes go up or down. Roll should move when the shoe tips to the side. If a shoe's dashed line moves on toes up/down, that board sits turned.</span></div>
+  </section>
+
+  <section class="panel full">
+    <h2>Quick test <span class="help" style="margin:0 0 0 auto">Press a move, do it with both feet (or one), hold 2 s. The biggest reading in 3 s is kept.</span></h2>
+    <div class="row" id="moves"></div>
+    <table style="margin-top:10px"><thead><tr><th>Move</th><th>Expected</th><th style="color:var(--L)">Left pitch / roll</th><th style="color:var(--L)">Left</th><th style="color:var(--R)">Right pitch / roll</th><th style="color:var(--R)">Right</th></tr></thead><tbody id="results"></tbody></table>
+    <div id="verdicts"></div>
+    <p class="help">Readings are the raw packet values from the shoe, then this page's Zero and each shoe's preview turn. The preview only changes this page: it shows what the shoe would send after setting <code>FORWARD_TURN</code> in <code>xiao_foot/config.h</code> and uploading.</p>
+  </section>
+</main>
+<script>
+const SERVICE_UUID = '7b1e0001-5d2c-4c3b-9a41-50a1c5717e00';
+const DATA_UUID    = '7b1e0002-5d2c-4c3b-9a41-50a1c5717e00';
+const FEET = ['L', 'R'], NAME = {L: 'Left', R: 'Right'}, COLOR = {L: '#3fd0c0', R: '#f5a54a'};
+const $ = id => document.getElementById(id);
+const WINDOW = 15000;
+const shoe = Object.fromEntries(FEET.map(f => [f, {name: '', last: null, lastAt: 0, hist: [], zero: {pitch: 0, roll: 0}, turn: 0}]));
+function setStatus(t){ $('status').textContent = t; }
+
+// Same packet layout as the step counter (xiao_foot/packet.h).
+function decode(v){
+  const n = v.byteLength, u8 = i => n > i ? v.getUint8(i) : 0, i8 = i => n > i ? v.getInt8(i) : 0;
+  return {push: i8(3) / 20, pitch: i8(12), roll: i8(13), g: u8(14) / 16, gyro: u8(15) * 8, yaw: i8(16) * 8, flip: u8(17)};
+}
+
+// What FORWARD_TURN would make the shoe send: +90 makes the old roll the pitch,
+// -90 makes minus the old roll the pitch, 180 reverses both. Zero first.
+function view(f, s){
+  const z = shoe[f].zero;
+  return turned(f, {pitch: s.pitch - z.pitch, roll: s.roll - z.roll});
+}
+function turned(f, a){
+  const p = a.pitch, r = a.roll, t = shoe[f].turn;
+  if (t === 90) return {pitch: r, roll: -p};
+  if (t === -90) return {pitch: -r, roll: p};
+  if (t === 180) return {pitch: -p, roll: -r};
+  return {pitch: p, roll: r};
+}
+
+function ingest(f, d){
+  const now = performance.now(), sh = shoe[f];
+  d.t = now; sh.last = d; sh.lastAt = now;
+  sh.hist.push(d);
+  while (sh.hist.length && sh.hist[0].t < now - WINDOW - 1000) sh.hist.shift();
+  if (test && test.until > now){
+    // Kept as the shoe sent it (after Zero); the preview turn is applied when shown.
+    const z = shoe[f].zero, v = {pitch: d.pitch - z.pitch, roll: d.roll - z.roll}, b = test.best[f];
+    if (Math.abs(v.pitch) > Math.abs(b.pitch)) b.pitch = v.pitch;
+    if (Math.abs(v.roll) > Math.abs(b.roll)) b.roll = v.roll;
+    b.n++;
+  }
+  schedule();
+}
+
+// ---------- cards ----------
+function buildCard(f){
+  $('card' + f).innerHTML = `
+    <h2><span class="dot" id="live${f}"></span><span style="color:${COLOR[f]}">${NAME[f]}</span> <span class="dev" id="dev${f}">not connected</span>
+      <label class="help" style="margin:0 0 0 auto">Preview turn <select id="turn${f}"><option value="0">0 (as sent)</option><option value="-90">−90</option><option value="90">+90</option><option value="180">180</option></select></label></h2>
+    <div class="nums">
+      <div class="num big"><span>Pitch</span><b id="p${f}">–</b></div>
+      <div class="num big"><span>Roll</span><b id="r${f}">–</b></div>
+      <div class="num"><span>Flip</span><b id="fl${f}">–</b></div>
+      <div class="num"><span>Gyro °/s</span><b id="g${f}">–</b></div>
+      <div class="num"><span>Yaw °/s</span><b id="y${f}">–</b></div>
+    </div>
+    <div class="views">
+      <div class="view"><svg viewBox="-80 -60 160 120"><line x1="-75" y1="30" x2="75" y2="30" stroke="#2a2f3a"/><g id="side${f}">${shoeSide(f)}</g></svg><div>From the side: toes right. Toes up tips it up (pitch +).</div></div>
+      <div class="view"><svg viewBox="-80 -60 160 120"><line x1="-75" y1="30" x2="75" y2="30" stroke="#2a2f3a"/><g id="front${f}">${shoeFront(f)}</g></svg><div>From the front: tipping sideways (roll).</div></div>
+    </div>
+    <div class="rec" id="rec${f}" style="margin-top:8px"></div>`;
+  $('turn' + f).addEventListener('change', e => { shoe[f].turn = Number(e.target.value); renderResults(); schedule(); });
+}
+const shoeSide = f => `<path d="M-55 18 L-55 -2 Q-50 -18 -25 -18 L5 -18 Q20 -8 40 -6 Q58 -4 60 10 L60 18 Z" fill="${COLOR[f]}" fill-opacity=".25" stroke="${COLOR[f]}" stroke-width="2"/><rect x="-62" y="18" width="126" height="7" rx="3" fill="${COLOR[f]}"/>`;
+const shoeFront = f => `<path d="M-28 18 L-28 -6 Q-26 -22 0 -22 Q26 -22 28 -6 L28 18 Z" fill="${COLOR[f]}" fill-opacity=".25" stroke="${COLOR[f]}" stroke-width="2"/><rect x="-32" y="18" width="64" height="7" rx="3" fill="${COLOR[f]}"/>`;
+
+// ---------- quick test ----------
+const MOVES = [
+  {key: 'toesUp',   name: 'Toes up',            want: 'pitch +, roll small', axis: 'pitch', sign: 1},
+  {key: 'toesDown', name: 'Toes down (heel up)', want: 'pitch −, roll small', axis: 'pitch', sign: -1},
+  {key: 'outside',  name: 'Tip to the outside', want: 'roll moves, pitch small', axis: 'roll', sign: 0},
+  {key: 'inside',   name: 'Tip to the inside',  want: 'roll moves the other way', axis: 'roll', sign: 0},
+];
+const results = {};
+let test = null;
+function startTest(m){
+  test = {key: m.key, until: performance.now() + 3000, best: {L: {pitch: 0, roll: 0, n: 0}, R: {pitch: 0, roll: 0, n: 0}}};
+  setStatus(`${m.name}: do it now and hold…`);
+  setTimeout(() => {
+    results[m.key] = test.best; test = null;
+    setStatus(`${m.name} recorded.`);
+    renderResults();
+  }, 3000);
+}
+function judge(m, b){
+  if (!b || !b.n) return {text: 'no data', cls: ''};
+  const ap = Math.abs(b.pitch), ar = Math.abs(b.roll);
+  if (Math.max(ap, ar) < 10) return {text: 'barely moved', cls: 'bad'};
+  if (m.axis === 'pitch'){
+    if (ar > ap) return {text: 'roll moved instead', cls: 'bad'};
+    return Math.sign(b.pitch) === m.sign ? {text: 'OK', cls: 'ok'} : {text: 'pitch went the wrong way', cls: 'bad'};
+  }
+  return ar >= ap ? {text: 'OK', cls: 'ok'} : {text: 'pitch moved instead', cls: 'bad'};
+}
+// The turn that would make toes up read pitch + and roll small, from the toes up / toes down tests
+// (read with the current preview turn undone, i.e. as sent).
+function suggestTurn(f){
+  const up = results.toesUp && results.toesUp[f], dn = results.toesDown && results.toesDown[f];
+  const undo = b => b;   // results are kept as sent
+  let p = 0, r = 0, have = false;
+  if (up && up.n){ const u = undo(up); p += u.pitch; r += u.roll; have = true; }
+  if (dn && dn.n){ const d = undo(dn); p -= d.pitch; r -= d.roll; have = true; }
+  if (!have || Math.max(Math.abs(p), Math.abs(r)) < 10) return null;
+  if (Math.abs(p) >= Math.abs(r)) return p > 0 ? 0 : 180;
+  return r > 0 ? 90 : -90;   // +90: pitch = old roll; -90: pitch = minus old roll
+}
+function renderResults(){
+  const shown = (f, b) => b && b.n ? Object.assign(turned(f, b), {n: b.n}) : b;
+  const fmt = b => b && b.n ? `${b.pitch >= 0 ? '+' : ''}${Math.round(b.pitch)}° / ${b.roll >= 0 ? '+' : ''}${Math.round(b.roll)}°` : '–';
+  $('results').innerHTML = MOVES.map(m => {
+    const r0 = results[m.key] || {}, r = {L: shown('L', r0.L), R: shown('R', r0.R)};
+    const jl = judge(m, r.L), jr = judge(m, r.R);
+    return `<tr><td><b>${m.name}</b></td><td style="color:var(--mute)">${m.want}</td><td>${fmt(r.L)}</td><td class="${jl.cls}">${jl.text}</td><td>${fmt(r.R)}</td><td class="${jr.cls}">${jr.text}</td></tr>`;
+  }).join('');
+  $('verdicts').innerHTML = FEET.map(f => {
+    const s = suggestTurn(f), dev = shoe[f].name || NAME[f].toLowerCase() + ' shoe';
+    if (s === null) return `<div class="verdict" style="color:var(--mute)">${NAME[f]} (${dev}): do toes up and toes down to get a verdict.</div>`;
+    if (s === 0) return `<div class="verdict ok">${NAME[f]} (${dev}): reads pitch correctly. FORWARD_TURN 0.</div>`;
+    if (s === shoe[f].turn) return `<div class="verdict ok">${NAME[f]} (${dev}): the board sits turned. With the preview at ${s > 0 ? '+' : ''}${s} it reads correctly, so upload with FORWARD_TURN ${s > 0 ? '+' : ''}${s}.</div>`;
+    return `<div class="verdict bad">${NAME[f]} (${dev}): the board sits turned. FORWARD_TURN ${s > 0 ? '+' : ''}${s} would fix it. Set the preview turn to ${s} to see it.</div>`;
+  }).join('');
+}
+
+// ---------- drawing ----------
+let pending = false;
+function schedule(){ if (!pending){ pending = true; requestAnimationFrame(() => { pending = false; draw(); }); } }
+function draw(){
+  const now = performance.now();
+  for (const f of FEET){
+    const sh = shoe[f], s = sh.last;
+    $('live' + f).classList.toggle('live', now - sh.lastAt < 1000);
+    if (!s) continue;
+    const v = view(f, s), sg = x => `${x > 0 ? '+' : ''}${Math.round(x)}°`;
+    $('p' + f).textContent = sg(v.pitch); $('r' + f).textContent = sg(v.roll);
+    $('fl' + f).textContent = Math.round(s.flip) + '°'; $('g' + f).textContent = Math.round(s.gyro); $('y' + f).textContent = Math.round(s.yaw);
+    $('side' + f).setAttribute('transform', `rotate(${-v.pitch})`);
+    $('front' + f).setAttribute('transform', `rotate(${f === 'L' ? -v.roll : v.roll})`);
+    const ps = sh.hist.map(x => view(f, x).pitch), rs = sh.hist.map(x => view(f, x).roll);
+    $('rec' + f).innerHTML = `Last 15 s: pitch <b>${Math.round(Math.min(...ps))}° to ${Math.round(Math.max(...ps))}°</b>, roll <b>${Math.round(Math.min(...rs))}° to ${Math.round(Math.max(...rs))}°</b>. Zero: pitch ${sh.zero.pitch}°, roll ${sh.zero.roll}°.`;
+  }
+  drawChart(now);
+}
+function drawChart(now){
+  const cv = $('cv'), r = cv.getBoundingClientRect(), dpr = devicePixelRatio || 1;
+  cv.width = r.width * dpr; cv.height = r.height * dpr;
+  const ctx = cv.getContext('2d'); ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const w = r.width, h = r.height, pad = {l: 40, r: 8, t: 8, b: 8};
+  const X = t => pad.l + (t - (now - WINDOW)) / WINDOW * (w - pad.l - pad.r);
+  const Y = v => pad.t + (1 - (Math.max(-90, Math.min(90, v)) + 90) / 180) * (h - pad.t - pad.b);
+  ctx.font = '11px system-ui'; ctx.fillStyle = '#8d95a8'; ctx.textAlign = 'right';
+  for (const v of [-90, -45, 0, 45, 90]){
+    ctx.strokeStyle = v === 0 ? '#3a4050' : '#1e222b'; ctx.beginPath(); ctx.moveTo(pad.l, Y(v)); ctx.lineTo(w - pad.r, Y(v)); ctx.stroke();
+    ctx.fillText(v + '°', pad.l - 6, Y(v) + 4);
+  }
+  for (const f of FEET){
+    for (const key of ['pitch', 'roll']){
+      ctx.strokeStyle = COLOR[f]; ctx.lineWidth = key === 'pitch' ? 2 : 1.4; ctx.setLineDash(key === 'pitch' ? [] : [5, 4]);
+      ctx.beginPath(); let on = false;
+      for (const s of shoe[f].hist){ if (s.t < now - WINDOW) continue; const v = view(f, s)[key]; if (!on){ ctx.moveTo(X(s.t), Y(v)); on = true; } else ctx.lineTo(X(s.t), Y(v)); }
+      ctx.stroke();
+    }
+  }
+  ctx.setLineDash([]);
+}
+
+// ---------- Bluetooth ----------
+async function connect(f){
+  if (!navigator.bluetooth){ setStatus('Bluetooth needs Chrome or Edge, opened from localhost.'); return; }
+  let dev;
+  try{
+    // Ask in the click, before any DOM change, so the chooser always opens.
+    const asked = navigator.bluetooth.requestDevice({filters: [{services: [SERVICE_UUID]}], optionalServices: [SERVICE_UUID]});
+    setStatus(`Pick the ${NAME[f].toLowerCase()} shoe in the popup.`);
+    dev = await asked;
+  }catch(e){ setStatus(e.name === 'NotFoundError' ? 'No shoe picked.' : 'Bluetooth error: ' + e.message); return; }
+  shoe[f].name = dev.name || 'unnamed';
+  $('dev' + f).textContent = shoe[f].name;
+  const onData = e => { const v = e.target.value; if (v && v.byteLength >= 18) ingest(f, decode(v)); };
+  const run = async () => {
+    const server = await dev.gatt.connect();
+    const ch = await (await server.getPrimaryService(SERVICE_UUID)).getCharacteristic(DATA_UUID);
+    ch.addEventListener('characteristicvaluechanged', onData);
+    await ch.startNotifications();
+    setStatus(`${NAME[f]} shoe connected (${shoe[f].name}).`);
+  };
+  dev.addEventListener('gattserverdisconnected', () => { setStatus(`${NAME[f]} shoe dropped, reconnecting…`); setTimeout(() => run().catch(() => {}), 1200); });
+  try{ await run(); renderResults(); }catch(e){ setStatus('Bluetooth error: ' + e.message); }
+}
+
+$('bleL').addEventListener('click', () => connect('L'));
+$('bleR').addEventListener('click', () => connect('R'));
+$('zero').addEventListener('click', () => {
+  for (const f of FEET){ const s = shoe[f].last; if (s) shoe[f].zero = {pitch: s.pitch, roll: s.roll}; }
+  setStatus('Zeroed: standing flat now reads 0.'); schedule();
+});
+$('moves').innerHTML = MOVES.map(m => `<button data-k="${m.key}">${m.name}</button>`).join('') + '<button id="clearTests" class="small">Clear results</button>';
+$('moves').addEventListener('click', e => {
+  const k = e.target.dataset.k;
+  if (k) startTest(MOVES.find(m => m.key === k));
+  if (e.target.id === 'clearTests'){ for (const k of Object.keys(results)) delete results[k]; renderResults(); }
+});
+FEET.forEach(buildCard);
+renderResults();
+setInterval(schedule, 500);
+window.tiltApp = {ingest, results, shoe, suggestTurn, startTest: k => startTest(MOVES.find(m => m.key === k))};
+</script>
+</body>
+</html>

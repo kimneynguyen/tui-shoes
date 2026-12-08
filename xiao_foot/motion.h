@@ -338,6 +338,16 @@ public:
     lat[0] = up[1] * fwd[2] - up[2] * fwd[1];
     lat[1] = up[2] * fwd[0] - up[0] * fwd[2];
     lat[2] = up[0] * fwd[1] - up[1] * fwd[0];
+    // FORWARD_TURN (config.h): a board turned on the shoe. lat = up x fwd is fwd turned +90
+    // about up, so +90 makes fwd = lat; -90 makes fwd = -lat; 180 reverses both.
+    // lat is then recomputed as up x fwd, so roll and the sideways push turn with it.
+    if (FORWARD_TURN == 90 || FORWARD_TURN == -90 || FORWARD_TURN == 180) {
+      float s = FORWARD_TURN == 90 ? 1.0f : -1.0f;
+      for (int i = 0; i < 3; i++) fwd[i] = FORWARD_TURN == 180 ? -fwd[i] : s * lat[i];
+      lat[0] = up[1] * fwd[2] - up[2] * fwd[1];
+      lat[1] = up[2] * fwd[0] - up[0] * fwd[2];
+      lat[2] = up[0] * fwd[1] - up[1] * fwd[0];
+    }
   }
 
   // gx/gy/gz: slow gravity (GravityTracker). wx/wy/wz: gyro in deg/s.

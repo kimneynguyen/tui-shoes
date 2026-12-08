@@ -4,7 +4,10 @@
 // =====================================================================
 
 #define FOOT 'L'               // <<< 'L' for the left shoe, 'R' for the right shoe
-#define PLAYER 1               // <<< 1 advertises MusicShoe-L / MusicShoe-R. 2 advertises MusicShoe-L2 / MusicShoe-R2
+#define PLAYER 1               // <<< 1 = first pair: advertises MusicShoe-L / MusicShoe-R
+                               //     2 = second pair (clip-ons): advertises MusicShoe-L2 / MusicShoe-R2
+                               //     PLAYER 2 with FOOT 'L' also turns the toe direction (FORWARD_TURN below),
+                               //     because that board sits turned on the shoe. Nothing else changes per pair.
 
 // ---------- Turn parts on/off (for debugging one part at a time) ----------
 // Set a part to 0 to run the shoe without it. Everything else keeps working.
@@ -114,6 +117,17 @@
 // If "roll" moves instead, try the other axis. If pitch goes negative, flip the sign.
 #define FORWARD_AXIS      0
 #define FORWARD_SIGN      -1
+// If the board sits turned on the shoe, turn the toe direction found above about the
+// board's up axis: 0 = leave it, -90 or 90 = a quarter turn, 180 = toes and heel swapped.
+// Check with key 7 the same way: lifting the toes moves pitch up, not roll.
+// L2's clip-on board sits turned a quarter turn: on Liz's log (Dec 8) its toes-down showed
+// up as roll +62..68 and pitch only +3..43. -90 makes that axis pitch, toes down negative.
+// The first pair (PLAYER 1) and R2 read pitch correctly and keep 0.
+#if PLAYER == 2 && FOOT == 'L'
+#define FORWARD_TURN      -90
+#else
+#define FORWARD_TURN      0
+#endif
 // "Flat" is saved when the gyro offset is measured: at power on, and with key c.
 // Have the shoe flat on the floor (or stand normally) at those moments.
 
