@@ -408,7 +408,7 @@ td.up{color:var(--ok)} td.down{color:#ff9a7a}
       <button class="small" id="clearSounds">Remove dropped sounds</button>
     </div>
     <p class="help">Plays the sound for the movement this page is showing. One sound at a time: a new movement cuts the old one. Quick moves play once; lasting ones loop. Drop a WAV, MP3, OGG, or M4A on a slot, or name a file in <code>sampler/sounds/</code> like <code>07-jump.wav</code>. A dropped file stays in this browser and wins over the folder. Dancer's pose jump, dancer's pose hop-spin, and foot tap stay as slots so those sounds are not lost. This page does not detect them as their own movement; Test plays the slot.</p>
-    <p class="help">Sound is on from your first click on the page; the button turns it off and on. A background song starts with it: five 8-second loops from <code>sampler/TUI-Sounds-main-sounds/1_song-layers/</code> start together, and one more layer fades in every 8 s (melody, hi-hats, kick and bass, clap, chord stabs). After 32 s the full song keeps looping. Movement sounds play on top of it. Every walking step plays the next piano note from <code>2_player-piano/</code> (C, D, E, G, A, then back to C), starting from the first step; after a 3.5 s pause it starts again on C. The notes stop when walking ends or another movement shows. <b>Song</b> sets the background song's volume.</p>
+    <p class="help">Sound is on from your first click on the page; the button turns it off and on. A background song starts with it: five 8-second loops from <code>sampler/TUI-Sounds-main-sounds/1_song-layers/</code> start together, and one more layer fades in every 8 s (melody, hi-hats, kick and bass, clap, chord stabs). After 32 s the full song keeps looping. Movement sounds play on top of it. Once walking is recognised (on the second step), every left and right step plays the next piano note from <code>2_player-piano/</code> (C, D, E, G, A, then back to C). The notes are for walking only: any other movement, running included, stops them, and the next walk starts again on C. Each spin plays a piano run: notes going down for a left spin, up for a right spin, once per body spin (the second shoe's report of the same turn is skipped); a new spin restarts it. Each jump (both feet or one foot) plays the next of seven piano hits, then starts again at the first; standing still between jumps keeps the count, any other movement starts it over. <b>Song</b> sets the background song's volume.</p>
     <div class="slots" id="slots"></div>
   </section>
 </main>
@@ -2151,6 +2151,8 @@ async function startSound(){
   if (!soundsLoaded){ soundsLoaded = true; loadSavedSounds(); }
   startSong().catch(e => soundStatus('Song failed: ' + e.message));
   loadStepNotes().catch(() => {});
+  loadSpinSounds().catch(() => {});
+  loadJumpSounds().catch(() => {});
   await resumed;
   scheduleDraw();
 }
@@ -2232,7 +2234,10 @@ function updateSound(m){
     soundToken = token;
     if (!forced && m && m.sound) soundCounts[m.sound]++;
     if (soundStarted){
-      if (m && m.sound) playMovement(m.sound);
+      if (m && m.sound && m.sound !== 'still' && m.sound !== 'jump' && m.sound !== 'hop') jumpIdx = 0;   // another movement: the next jump starts at hit 1
+      if (m && (m.sound === 'jump' || m.sound === 'hop')) playJump(m.sound);
+      else if (m && m.sound === 'spin') spinSound(m.soundId);
+      else if (m && m.sound) playMovement(m.sound);
       else { stopPlaying(); soundStatus('Sound on.'); }
     }
   }
@@ -2248,7 +2253,7 @@ function updateSound(m){
 const STEP_FOLDER = 'TUI-Sounds-main-sounds/2_player-piano/';
 const STEP_NOTES = ['step_note-1-C', 'step_note-2-D', 'step_note-3-E', 'step_note-4-G', 'step_note-5-A'];
 const STEP_GAIN = 2;   // the notes are about 8 dB quieter than the full song, so lift them to sit on top
-let stepBuffers = [], stepNotesLoading = false, stepWalking = false, stepSeen = 0, stepNoteIdx = 0, stepVoices = [];
+let stepBuffers = [], stepNotesLoading = false, stepWalking = false, stepNoteIdx = 0, stepVoices = [];
 async function loadStepNotes(){
   if (stepNotesLoading) return;
   stepNotesLoading = true;
@@ -2283,38 +2288,119 @@ function stopStepNotes(){
   }
   stepVoices = [];
 }
-// Every walking step the page records plays a note, from the very first one: it
-// doesn't wait for the page to decide "Walking". Small steps and shuffles don't play.
-// While another movement shows (jump, stomp, spin, side step, run, poses), steps stay
-// silent and ringing notes fade. After a pause, the sequence starts again on C.
-const STEP_RESTART_MS = 3500;   // same 3.5 s window the page uses to call it standing still
-let lastStepNoteAt = -Infinity;
+// Notes are for walking only. Walking still needs its two steps to start (one foot,
+// then the other confirms it); that confirming step plays C. After that, every left
+// and every right landing plays the next note right away.
+// The page's `steps` list holds each step until the other foot steps, then records
+// both at once, which would make the notes late and one per two steps. So this reads
+// `swings`, where each shoe's landing arrives as it happens. It only reads that list,
+// never changes it, and doesn't touch any detection.
+// Any other movement (still, run, jump, stomp, spin, side step, poses) or sound off:
+// no notes, ringing notes fade, and the next walk starts again on C.
+let swingSeen = 0;
+const isLanding = s => (s.kind === 'walk' || s.kind === 'small') && !s.move;
 function updateStepNotes(m){
-  const sound = m && m.sound;
-  const stepping = soundStarted && (!sound || sound === 'walk' || sound === 'still');
-  if (steps.length < stepSeen) stepSeen = steps.length;   // the steps list was cleared
-  if (!stepping){
-    // Another movement (or sound off): no notes, and nothing left ringing.
+  const walking = soundStarted && !!m && m.sound === 'walk';
+  if (swings.length < swingSeen) swingSeen = swings.length;   // the list was cleared (new log or reset)
+  if (!walking){
     if (stepWalking || stepVoices.length) stopStepNotes();
-    stepWalking = false; stepNoteIdx = 0; stepSeen = steps.length;
+    stepWalking = false; stepNoteIdx = 0; swingSeen = swings.length;
     return;
   }
-  // Walking just ended: let nothing keep ringing.
-  if (stepWalking && sound !== 'walk') stopStepNotes();
-  stepWalking = sound === 'walk';
-  if (steps.length === stepSeen) return;
-  const fresh = steps.slice(stepSeen);
-  stepSeen = steps.length;
-  // One note per check, so a saved log that adds many steps at once doesn't fire a burst.
-  if (!fresh.some(s => s.kind === 'walk')) return;
-  const now = performance.now();
-  if (now - lastStepNoteAt > STEP_RESTART_MS) stepNoteIdx = 0;
-  lastStepNoteAt = now;
-  nextStepNote();
+  if (!stepWalking){ stepWalking = true; stepNoteIdx = 0; }
+  if (swings.length === swingSeen) return;
+  const fresh = swings.slice(swingSeen);
+  swingSeen = swings.length;
+  // One note per check, so a saved log that adds many landings at once doesn't fire a burst.
+  if (fresh.some(isLanding)) nextStepNote();
+}
+// ---------- spin: piano notes down for left, up for right ----------
+// Sound only: reads the spin the page shows (its soundId is that spin event's shownAt)
+// and looks up its direction in spinEvents, the same rule the page's own text uses
+// (dir > 0 = left ↺). Detection is not touched.
+// Each shoe reports every 360, so one body spin with both shoes on arrives twice.
+// The second report of the same turn (other foot, same direction, within 1 s) is
+// skipped, so the sound plays once per body spin. A new spin restarts the sound.
+const SPIN_SOUNDS = {left:'spin_left-80deg_4-notes-down', right:'spin_right-80deg_4-notes-up'};
+const SPIN_SAME_TURN_MS = 1000;
+let spinBuffers = {}, spinLoading = false, lastSpinPlayed = null, spinTestDir = 1;
+async function loadSpinSounds(){
+  if (spinLoading) return;
+  spinLoading = true;
+  for (const [dir, name] of Object.entries(SPIN_SOUNDS)){
+    try{
+      const r = await fetch(STEP_FOLDER + name + '.wav');
+      if (!r.ok) throw new Error(r.status);
+      spinBuffers[dir] = await decodeAudio(await r.arrayBuffer());
+    }catch(e){ soundStatus(`Spin sound ${name} did not load.`); }
+  }
+}
+function playSpin(dir){
+  stopPlaying();
+  const side = dir > 0 ? 'left' : 'right', buffer = spinBuffers[side];
+  if (!buffer || !soundStarted) return;
+  const ctx = ensureAudio(), src = ctx.createBufferSource(), g = ctx.createGain();
+  src.buffer = buffer; g.gain.value = STEP_GAIN * slots.spin.vol / 100;
+  src.connect(g); g.connect(soundMaster); src.start();
+  soundPlaying = {key:'spin', src, g};
+  src.onended = () => { if (soundPlaying && soundPlaying.src === src) soundPlaying = null; };
+  soundStatus(`Spin ${side}: notes ${side === 'left' ? 'down' : 'up'}`);
+}
+function spinSound(shownAt){
+  const sp = spinEvents.find(e => e.shownAt === shownAt);
+  if (!sp) return;
+  const last = lastSpinPlayed;
+  if (last && last.foot !== sp.foot && last.dir === sp.dir && Math.abs(sp.shownAt - last.at) < SPIN_SAME_TURN_MS) return;   // same body spin, other shoe
+  lastSpinPlayed = {foot: sp.foot, dir: sp.dir, at: sp.shownAt};
+  playSpin(sp.dir);
+}
+// ---------- jump: the next of 7 piano hits ----------
+// Sound only: plays when the page shows a jump (both feet or one foot; one event
+// per jump). Detection is not touched. Each jump plays the next hit, then back to 1.
+// Standing still between jumps keeps the count; any other movement restarts it at 1.
+const JUMP_SOUNDS = ['jump_hit-1-C', 'jump_hit-1-G', 'jump_hit-2-C', 'jump_hit-3-C', 'jump_hit-3-F', 'jump_hit-4-C', 'jump_hit-5-C'];
+let jumpBuffers = [], jumpLoading = false, jumpIdx = 0;
+async function loadJumpSounds(){
+  if (jumpLoading) return;
+  jumpLoading = true;
+  jumpBuffers = await Promise.all(JUMP_SOUNDS.map(async name => {
+    try{
+      const r = await fetch(STEP_FOLDER + name + '.wav');
+      if (!r.ok) throw new Error(r.status);
+      return await decodeAudio(await r.arrayBuffer());
+    }catch(e){ soundStatus(`Jump sound ${name} did not load.`); return null; }
+  }));
+}
+function playJump(key){
+  stopPlaying();
+  const i = jumpIdx, buffer = jumpBuffers[i];
+  jumpIdx = (jumpIdx + 1) % JUMP_SOUNDS.length;
+  if (!buffer || !soundStarted) return;
+  const ctx = ensureAudio(), src = ctx.createBufferSource(), g = ctx.createGain();
+  src.buffer = buffer; g.gain.value = STEP_GAIN * slots[key].vol / 100;
+  src.connect(g); g.connect(soundMaster); src.start();
+  soundPlaying = {key, src, g};
+  src.onended = () => { if (soundPlaying && soundPlaying.src === src) soundPlaying = null; };
+  soundStatus(`${SOUND[key].name}: hit ${i + 1} of ${JUMP_SOUNDS.length} (${JUMP_SOUNDS[i]})`);
 }
 function testSound(key){
   if (!soundStarted){ soundStatus(soundOn ? 'Starting sound…' : 'Sound is off. Press Sound off to turn it on.'); if (!soundOn) return; startSound().catch(() => {}); }
   if (key === 'walk'){ highlightSound(key); nextStepNote(); return; }
+  if (key === 'jump' || key === 'hop'){
+    soundHold = {key, until: performance.now() + 600};
+    soundToken = 'test:' + key;
+    playJump(key);
+    highlightSound(key);
+    return;
+  }
+  if (key === 'spin'){
+    soundHold = {key, until: performance.now() + 2500};
+    soundToken = 'test:' + key;
+    spinTestDir = -spinTestDir;
+    playSpin(spinTestDir);
+    highlightSound(key);
+    return;
+  }
   const m = SOUND[key];
   soundHold = {key, until: performance.now() + (m.kind === 'state' ? 2500 : 600)};
   soundToken = 'test:' + key;
@@ -2365,9 +2451,10 @@ function clearSlot(key){
 function drawSlot(key){
   const s = slots[key], el = $('slot-' + key); if (!el) return;
   const file = el.querySelector('[data-k="file"]');
-  if (key === 'walk'){
+  const piano = {walk:'🎹 piano steps: C D E G A', spin:'🎹 piano spins: left ↓ / right ↑', jump:'🎹 piano jump hits 1–7 (shared)', hop:'🎹 piano jump hits 1–7 (shared)'}[key];
+  if (piano){
     el.classList.add('filled'); file.classList.remove('empty');
-    file.textContent = '🎹 piano steps: C D E G A';
+    file.textContent = piano;
     return;
   }
   el.classList.toggle('filled', !!s.buffer);
