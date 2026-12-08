@@ -138,6 +138,7 @@ td.up{color:var(--ok)} td.down{color:#ff9a7a}
 <body>
 <header>
   <h1>Step counter</h1>
+  <button class="primary" id="startBtn" title="Chrome only plays sound after a click, so press this once when the page opens">Turn sound on</button>
   <button class="profBadge" id="profBadge" title="Open the Calibrate tab">Profile: Default</button>
   <button class="L" id="bleL">Connect Left shoe</button>
   <button class="R" id="bleR">Connect Right shoe</button>
@@ -399,9 +400,8 @@ td.up{color:var(--ok)} td.down{color:#ff9a7a}
   </section>
 
   <section class="panel full" id="soundPanel">
-    <h2>Movement sounds <span class="help" id="soundStatus" style="margin:0 0 0 auto">Press Start sound</span></h2>
+    <h2>Movement sounds <span class="help" id="soundStatus" style="margin:0 0 0 auto">Press Turn sound on at the top</span></h2>
     <div class="row">
-      <button class="primary" id="startBtn">Start sound</button>
       <label class="help" style="margin:0">Volume <input id="masterVol" type="range" min="0" max="100" style="width:120px;vertical-align:middle"> <span id="masterVolN">80%</span></label>
       <label class="help" style="margin:0"><input type="checkbox" id="beepEmpty"> Beep when a slot has no file</label>
       <button class="small" id="clearSounds">Remove dropped sounds</button>
@@ -2041,7 +2041,7 @@ function soundSave(k, v){ try{ localStorage.setItem('ses_'+k, JSON.stringify(v))
 let masterVol = soundLoad('masterVol', 80);
 let audioCtx = null, soundComp = null, soundMaster = null;
 let bleAudioPauses = 0;
-// No-op until Start sound. Called from the Bluetooth setup so a playing
+// No-op until Turn sound on. Called from the Bluetooth setup so a playing
 // sound is not running while Chrome opens the GATT link.
 async function pauseAudioForBle(){
   if (!audioCtx || audioCtx.state !== 'running') return false;
@@ -2080,6 +2080,8 @@ async function startSound(){
   const resumed = ctx.resume();
   soundStarted = true;
   $('startBtn').textContent = 'Sound on';
+  $('startBtn').disabled = true;
+  soundStatus('Sound on.');
   soundToken = '\0';
   // Folder files and saved drops stay unloaded until sound is on, so connecting
   // a shoe does not decode audio or open IndexedDB the way the old sampler did.
@@ -2170,7 +2172,7 @@ function updateSound(m){
   highlightSound(m && m.sound);
 }
 function testSound(key){
-  if (!soundStarted){ soundStatus('Press Start sound to hear it.'); return; }
+  if (!soundStarted){ soundStatus('Press Turn sound on at the top to hear it.'); return; }
   const m = SOUND[key];
   soundHold = {key, until: performance.now() + (m.kind === 'state' ? 2500 : 600)};
   soundToken = 'test:' + key;
