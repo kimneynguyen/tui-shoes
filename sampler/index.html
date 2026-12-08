@@ -403,13 +403,13 @@ td.up{color:var(--ok)} td.down{color:#ff9a7a}
     <div class="row">
       <button class="primary" id="startBtn" title="Press to turn sound off">Sound on</button>
       <label class="help" style="margin:0">Volume <input id="masterVol" type="range" min="0" max="100" style="width:120px;vertical-align:middle"> <span id="masterVolN">80%</span></label>
-      <label class="help" style="margin:0" title="Background song only">Song <input id="songVol" type="range" min="0" max="100" style="width:100px;vertical-align:middle"> <span id="songVolN">40%</span></label>
+      <label class="help" style="margin:0" title="Background music only. Movement sounds stay at full volume.">Background music <input id="songVol" type="range" min="0" max="100" style="width:160px;vertical-align:middle"> <span id="songVolN">40%</span></label>
       <label class="help" style="margin:0" title="Which background song plays">Background song <select id="songPick"></select></label>
       <label class="help" style="margin:0"><input type="checkbox" id="beepEmpty"> Beep when a slot has no file</label>
       <button class="small" id="clearSounds">Remove dropped sounds</button>
     </div>
     <p class="help">Plays the sound for the movement this page is showing. One sound at a time: a new movement cuts the old one. Quick moves play once; lasting ones loop. Drop a WAV, MP3, OGG, or M4A on a slot, or name a file in <code>sampler/sounds/</code> like <code>07-jump.wav</code>. A dropped file stays in this browser and wins over the folder. Dancer's pose jump, dancer's pose hop-spin, and foot tap stay as slots so those sounds are not lost. This page does not detect them as their own movement; Test plays the slot.</p>
-    <p class="help">Sound is on from your first click on the page; the button turns it off and on. A background song starts with it; <b>Background song</b> picks which one (this browser remembers the choice). <i>Original</i>: five 8-second loops from <code>sampler/TUI-Sounds-main-sounds/1_song-layers/</code> (melody, hi-hats, kick and bass, clap, chord stabs). <i>New</i>: four 8-second loops from <code>sampler/new-sounds/1_loops/</code> (drums, bass, vocals melody, chords Am F C G). Either way the loops start together and one more layer fades in every 8 s, then the full song keeps looping. Switching fades the playing song out and builds the other up from its first layer. Movement sounds play on top of it. Once walking is recognised (on the second step), every left and right step plays the next piano note from <code>2_player-piano/</code> (C, D, E, G, A, then back to C). The notes are for walking only: any other movement, running included, stops them, and the next walk starts again on C. Side stepping works the same way with guitar hits from <code>TUI-Sounds-main-sounds/3_player-guitar/</code>: each side step, left or right, plays the next one (jump_hit-1-G, 2-C, 2-G, 3-F, then back to the first), and the next side-stepping starts again on the first. Each stomp, left or right, plays a drum from <code>new-sounds/2_drums/</code>, going down the list and back up (hi-hat, kick, snare, kick, hi-hat …); standing still between stomps keeps the place, any other movement starts it over at the hi-hat. Each spin plays a piano run: notes going down for a left spin, up for a right spin, once per body spin (the second shoe's report of the same turn is skipped); a new spin restarts it. Each jump (both feet or one foot) plays the next of seven piano hits, then starts again at the first; standing still between jumps keeps the count, any other movement starts it over. Dancer's pose plays <code>09-dancer</code> once when the pose is detected, at one volume and speed; holding the pose or moving through its phases plays nothing more, and a pose that drops out for under 1.5 s and comes back does not replay it. Feet to sky works the same way with <code>sky_chord-glide_Am-F-C-G-C_twinkles</code>: once when the move is detected, not again for its stages; it rings on while you hold or stand still and fades out when another movement's sound starts. Slots with no file are silent unless <b>Beep when a slot has no file</b> is ticked. <b>Song</b> sets the background song's volume.</p>
+    <p class="help">Sound is on from your first click on the page; the button turns it off and on. A background song starts with it; <b>Background song</b> picks which one (this browser remembers the choice). <i>Original</i>: five 8-second loops from <code>sampler/TUI-Sounds-main-sounds/1_song-layers/</code> (melody, hi-hats, kick and bass, clap, chord stabs). <i>New</i>: four 8-second loops from <code>sampler/new-sounds/1_loops/</code> (drums, bass, vocals melody, chords Am F C G). Either way the loops start together and one more layer fades in every 8 s, then the full song keeps looping. Switching fades the playing song out and builds the other up from its first layer. Movement sounds play on top of it. Once walking is recognised (on the second step), every left and right step plays the next piano note from <code>2_player-piano/</code> (C, D, E, G, A, then back to C). The notes are for walking only: any other movement, running included, stops them, and the next walk starts again on C. Side stepping works the same way with guitar hits from <code>TUI-Sounds-main-sounds/3_player-guitar/</code>: each side step, left or right, plays the next one (jump_hit-1-G, 2-C, 2-G, 3-F, then back to the first), and the next side-stepping starts again on the first. Each stomp, left or right, plays a drum from <code>new-sounds/2_drums/</code>, going down the list and back up (hi-hat, kick, snare, kick, hi-hat …); standing still between stomps keeps the place, any other movement starts it over at the hi-hat. Each spin plays a piano run: notes going down for a left spin, up for a right spin, once per body spin (the second shoe's report of the same turn is skipped); a new spin restarts it. Each jump (both feet or one foot) plays the next of seven piano hits, then starts again at the first; standing still between jumps keeps the count, any other movement starts it over. Dancer's pose plays <code>09-dancer</code> once when the pose is detected, at one volume and speed; holding the pose or moving through its phases plays nothing more, and a pose that drops out for under 1.5 s and comes back does not replay it. Feet to sky works the same way with <code>sky_chord-glide_Am-F-C-G-C_twinkles</code>: once when the move is detected, not again for its stages; it rings on while you hold or stand still and fades out when another movement's sound starts. Slots with no file are silent unless <b>Beep when a slot has no file</b> is ticked. <b>Background music</b> turns only the song down; all the way left is Off, which stops it, and moving it up starts the song again. Movement sounds stay at full volume either way.</p>
     <div class="slots" id="slots"></div>
   </section>
 </main>
@@ -2183,7 +2183,7 @@ async function startSound(){
   // Folder files and saved drops stay unloaded until sound is on, so connecting
   // a shoe does not decode audio or open IndexedDB the way the old sampler did.
   if (!soundsLoaded){ soundsLoaded = true; loadSavedSounds(); }
-  startSong().catch(e => soundStatus('Song failed: ' + e.message));
+  if (songVol > 0) startSong().catch(e => soundStatus('Song failed: ' + e.message));   // Background music at Off: no song
   loadStepNotes().catch(() => {});
   loadSideNotes().catch(() => {});
   loadSpinSounds().catch(() => {});
@@ -2767,8 +2767,25 @@ function buildSounds(){
   sp.innerHTML = Object.entries(SONGS).map(([k, s]) => `<option value="${k}">${s.name}</option>`).join('');
   sp.value = songChoice;
   sp.onchange = () => switchSong(sp.value);
-  const sv = $('songVol'); sv.value = songVol; $('songVolN').textContent = songVol + '%';
-  sv.oninput = () => { songVol = +sv.value; $('songVolN').textContent = songVol + '%'; const ctx = ensureAudio(); songBus.gain.setTargetAtTime(songVol / 100, ctx.currentTime, 0.03); soundSave('songVol', songVol); };
+  // Background music: turns only the song down; all the way left is Off, which stops it.
+  // Movement sounds don't go through the song's volume, so they stay as loud as before.
+  const sv = $('songVol'), songVolText = v => v > 0 ? v + '%' : 'Off';
+  sv.value = songVol; $('songVolN').textContent = songVolText(songVol);
+  sv.oninput = () => {
+    const was = songVol;
+    songVol = +sv.value; $('songVolN').textContent = songVolText(songVol); soundSave('songVol', songVol);
+    const ctx = ensureAudio();
+    songBus.gain.cancelScheduledValues(ctx.currentTime);
+    songBus.gain.setTargetAtTime(songVol / 100, ctx.currentTime, 0.03);
+    if (songVol === 0 && was > 0){
+      songGen++;   // a song still loading won't start
+      stopSongLayers(); songStarted = false;
+      soundStatus('Background music off');
+    } else if (songVol > 0 && was === 0 && soundStarted){
+      startSong().catch(e => soundStatus('Song failed: ' + e.message));
+      soundStatus('Background music on');
+    }
+  };
   $('clearSounds').onclick = () => { SOUNDS.forEach(m => { if (slots[m.key].from === 'dropped') clearSlot(m.key); }); };
 }
 
