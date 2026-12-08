@@ -302,7 +302,7 @@ td.up{color:var(--ok)} td.down{color:#ff9a7a}
       <div><span class="help">Jumps</span><b id="jumpN">0</b><span class="help" id="jumpSplit">both feet 0, left foot 0, right foot 0</span></div>
       <div class="help" id="hopNow" style="align-self:center;font-size:15px">Nothing yet.</div>
     </div>
-    <p class="help" style="margin:0 0 8px">A <b>stomp</b> is a hit of <span class="t-stompG">6</span> g or more on one shoe while the other shoe is <b>planted</b>: within <span class="t-plantFlip">20</span>° of its own resting angle, under <span class="t-plantGyro">100</span> °/s, and no hit of <span class="t-plantHitG">1.6</span> g, from 0.6 s before the hit through the packet where the foot hits. It counts on that packet, which is when its sound plays. If both feet land together, the jump wins and the hit is not also a stomp. A <b>jump</b> counts on both feet or on one (a hop is the same movement as a jump). Every jump lands at <span class="t-jumpG">5</span> g or more; Vinay's two-foot jumps on concrete land at 8.8 to 9.9 g, his walking steps at about 3 g. On both feet: both shoes land at <span class="t-jumpG">5</span> g or more within <span class="t-jumpPairMs">0.15</span> s (Vinay's: 24 to 38 ms apart), after each shoe has left the ground. The jump fires on that landing packet, which is when its sound plays. It does not wait for the step to finish, and a side step does not block it or get counted as well. On one foot: the same foot lands that hard twice within <span class="t-hopRepeatMs">1.5</span> s with no step of the other foot in between, however soft, while the other shoe is <b>not</b> planted (held up off the floor); the second one confirms the first, about 1.5 s after the first landing. The stomp line comes from Vinay's stomps on concrete, which hit 9.0 to 11.9 g. Labeled walks and runs do not hit this hard while the other shoe is planted. A hard step can, when the other shoe is still down at the hit and only moves afterwards. Resting angle is each shoe's flip while both feet stand still; a shoe tilted in its clip rests away from 0, so planted is measured from there, not from flat. Resting angle now: <span id="restAngles">not learned yet (stand still for a second)</span>. Shoe's own stomp count, for comparison: <span id="shoeStomps">left 0, right 0</span>.</p>
+    <p class="help" style="margin:0 0 8px">A <b>stomp</b> is a hit of <span class="t-stompG">6</span> g or more on one shoe while the other shoe is <b>planted</b>: within <span class="t-plantFlip">20</span>° of its own resting angle, under <span class="t-plantGyro">100</span> °/s, and no hit of <span class="t-plantHitG">1.6</span> g, from 0.6 s before the hit through the packet where the foot hits. It waits <span class="t-jumpPairMs">0.15</span> s after the hit, then counts if the other shoe did not land too (<span class="t-landG">2</span> g or more); if both feet land together, it is a jump, not a stomp. A <b>jump</b> counts on both feet or on one (a hop is the same movement as a jump). On both feet, at any height: both feet swing together, a left and a right swing starting within <span class="t-jumpPairMs">0.15</span> s of each other and both landing at <span class="t-landG">2</span> g or more (walking feet start 0.23 s or more apart; Liz's small jumps started 0 to 0.13 s apart and landed 2.8 to 11.4 g). It counts when the second foot's step is in, about 0.3 s after the landing, and those steps are not counted as walking. A harder jump can count sooner: both shoes land at <span class="t-jumpG">5</span> g or more within <span class="t-jumpPairMs">0.15</span> s (Vinay's: 24 to 38 ms apart), after each shoe has left the ground. That fires on the landing packet. It does not wait for the step to finish, and a side step does not block it or get counted as well. On one foot: the same foot lands that hard twice within <span class="t-hopRepeatMs">1.5</span> s with no step of the other foot in between, however soft, while the other shoe is <b>not</b> planted (held up off the floor); the second one confirms the first, about 1.5 s after the first landing. The stomp line comes from Vinay's stomps on concrete, which hit 9.0 to 11.9 g. Labeled walks and runs do not hit this hard while the other shoe is planted. A hard step can, when the other shoe is still down at the hit and only moves afterwards. Resting angle is each shoe's flip while both feet stand still; a shoe tilted in its clip rests away from 0, so planted is measured from there, not from flat. Resting angle now: <span id="restAngles">not learned yet (stand still for a second)</span>. Shoe's own stomp count, for comparison: <span id="shoeStomps">left 0, right 0</span>.</p>
     <h3 class="label" style="margin-top:6px">Impact (g)</h3>
     <canvas id="hopImpactCv" class="small"></canvas>
     <div class="legend"><span>Each shoe's hardest hit since the last packet; 1 g is standing still. Dashed: landing (<span class="t-landG">2</span> g), jump landing (<span class="t-jumpG">5</span> g), stomp (<span class="t-stompG">6</span> g). S = stomp. J = jump, on the landing, at that spike's height.</span></div>
@@ -408,7 +408,7 @@ td.up{color:var(--ok)} td.down{color:#ff9a7a}
       <button class="small" id="clearSounds">Remove dropped sounds</button>
     </div>
     <p class="help">Plays the sound for the movement this page is showing. One sound at a time: a new movement cuts the old one. Quick moves play once; lasting ones loop. Drop a WAV, MP3, OGG, or M4A on a slot, or name a file in <code>sampler/sounds/</code> like <code>07-jump.wav</code>. A dropped file stays in this browser and wins over the folder. Dancer's pose jump, dancer's pose hop-spin, and foot tap stay as slots so those sounds are not lost. This page does not detect them as their own movement; Test plays the slot.</p>
-    <p class="help">Sound is on from your first click on the page; the button turns it off and on. A background song starts with it: five 8-second loops from <code>sampler/TUI-Sounds-main-sounds/1_song-layers/</code> start together, and one more layer fades in every 8 s (melody, hi-hats, kick and bass, clap, chord stabs). After 32 s the full song keeps looping. Movement sounds play on top of it. Once walking is recognised (on the second step), every left and right step plays the next piano note from <code>2_player-piano/</code> (C, D, E, G, A, then back to C). The notes are for walking only: any other movement, running included, stops them, and the next walk starts again on C. Each spin plays a piano run: notes going down for a left spin, up for a right spin, once per body spin (the second shoe's report of the same turn is skipped); a new spin restarts it. Each jump (both feet or one foot) plays the next of seven piano hits, then starts again at the first; standing still between jumps keeps the count, any other movement starts it over. <b>Song</b> sets the background song's volume.</p>
+    <p class="help">Sound is on from your first click on the page; the button turns it off and on. A background song starts with it: five 8-second loops from <code>sampler/TUI-Sounds-main-sounds/1_song-layers/</code> start together, and one more layer fades in every 8 s (melody, hi-hats, kick and bass, clap, chord stabs). After 32 s the full song keeps looping. Movement sounds play on top of it. Once walking is recognised (on the second step), every left and right step plays the next piano note from <code>2_player-piano/</code> (C, D, E, G, A, then back to C). The notes are for walking only: any other movement, running included, stops them, and the next walk starts again on C. Each spin plays a piano run: notes going down for a left spin, up for a right spin, once per body spin (the second shoe's report of the same turn is skipped); a new spin restarts it. Each jump (both feet or one foot) plays the next of seven piano hits, then starts again at the first; standing still between jumps keeps the count, any other movement starts it over. Dancer's pose plays <code>09-dancer</code> once when the pose is registered, getting louder and faster as the raised foot flips higher. <b>Song</b> sets the background song's volume.</p>
     <div class="slots" id="slots"></div>
   </section>
 </main>
@@ -2153,6 +2153,7 @@ async function startSound(){
   loadStepNotes().catch(() => {});
   loadSpinSounds().catch(() => {});
   loadJumpSounds().catch(() => {});
+  loadDancerSound().catch(() => {});
   await resumed;
   scheduleDraw();
 }
@@ -2166,6 +2167,19 @@ function playMovement(key){
   if (!key || !soundStarted) return;
   // Walking has no slot sound of its own: each step plays a piano note (updateStepNotes).
   if (key === 'walk'){ soundStatus('Walking: a piano note on each step'); return; }
+  // Dancer's pose plays 09-dancer once when the pose is registered; soundLevel() then
+  // makes it louder and faster as the raised foot flips higher.
+  if (key === 'dancer' && dancerBuffer){
+    const ctx = ensureAudio(), src = ctx.createBufferSource(), g = ctx.createGain();
+    src.buffer = dancerBuffer; src.loop = false;
+    g.gain.value = STEP_GAIN * (slots.dancer.vol / 100) * 0.3;
+    src.playbackRate.value = 0.85;
+    src.connect(g); g.connect(soundMaster); src.start();
+    soundPlaying = {key, src, g, gainScale: STEP_GAIN};
+    src.onended = () => { if (soundPlaying && soundPlaying.src === src) soundPlaying = null; };
+    soundStatus("Dancer's pose: 09-dancer");
+    return;
+  }
   const m = SOUND[key], s = slots[key];
   if (!m || !s) return;
   if (s.buffer){
@@ -2214,7 +2228,7 @@ function highlightSound(key){
 function soundLevel(m){
   if (!soundPlaying || !m || m.level == null || soundPlaying.key !== m.sound || !audioCtx) return;
   const lv = Math.max(0, Math.min(1, m.level)), now = audioCtx.currentTime, sp = soundPlaying;
-  const vol = (slots[sp.key].vol / 100) * (0.3 + 0.7 * lv);
+  const vol = (sp.gainScale || 1) * (slots[sp.key].vol / 100) * (0.3 + 0.7 * lv);
   try{
     if (sp.tone){
       sp.g.gain.setTargetAtTime(0.25 * vol, now, 0.06);
@@ -2371,6 +2385,19 @@ async function loadJumpSounds(){
     }catch(e){ soundStatus(`Jump sound ${name} did not load.`); return null; }
   }));
 }
+// ---------- dancer's pose: 09-dancer, once per pose ----------
+// Sound only: playMovement('dancer') runs once when the page shows dancer's pose (the
+// pose has no soundId, so its phases don't restart it). Detection is not touched.
+let dancerBuffer = null, dancerLoading = false;
+async function loadDancerSound(){
+  if (dancerLoading) return;
+  dancerLoading = true;
+  try{
+    const r = await fetch(STEP_FOLDER + '09-dancer.m4a');
+    if (!r.ok) throw new Error(r.status);
+    dancerBuffer = await decodeAudio(await r.arrayBuffer());
+  }catch(e){ soundStatus("Dancer's pose sound 09-dancer did not load."); }
+}
 function playJump(key){
   stopPlaying();
   const i = jumpIdx, buffer = jumpBuffers[i];
@@ -2451,7 +2478,7 @@ function clearSlot(key){
 function drawSlot(key){
   const s = slots[key], el = $('slot-' + key); if (!el) return;
   const file = el.querySelector('[data-k="file"]');
-  const piano = {walk:'🎹 piano steps: C D E G A', spin:'🎹 piano spins: left ↓ / right ↑', jump:'🎹 piano jump hits 1–7 (shared)', hop:'🎹 piano jump hits 1–7 (shared)'}[key];
+  const piano = {walk:'🎹 piano steps: C D E G A', spin:'🎹 piano spins: left ↓ / right ↑', jump:'🎹 piano jump hits 1–7 (shared)', hop:'🎹 piano jump hits 1–7 (shared)', dancer:'🎹 09-dancer (plays once, grows with the pose)'}[key];
   if (piano){
     el.classList.add('filled'); file.classList.remove('empty');
     file.textContent = piano;

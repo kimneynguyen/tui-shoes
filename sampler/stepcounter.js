@@ -969,20 +969,22 @@
       }
       this._liveBoth(foot, s);
       this._liveStomp(foot, s);
+      this._settleStomps(this._now());
       this._run(this._now());
     }
-    // Fire on this packet. The other shoe has to be planted over the 0.6 s before the hit
-    // and on the packets at the hit. Nothing after the hit is known yet.
+    // The other shoe has to be planted over the 0.6 s before the hit and on the packets at
+    // the hit. Then the stomp waits jumpPairMs (0.15 s): if the other shoe lands too (landG
+    // or more) in that time, both feet came down together, which is a jump, not a stomp.
+    // In Vinay's and Liz's stomps the planted shoe stays at 1.0-1.2 g over that time.
     _liveStomp(foot, s) {
       const T = this.T, g = s.g || 0, t = s.t;
       if (g < T.stompG) return;
       const prev = this.stompAt.find(h => h.foot === foot && t - h.t < 250 && t >= h.t);
-      // Same hit, a later packet in it. Keep the time on the first packet (the sound already
-      // played there) and keep the hardest g for the mark.
+      // Same hit, a later packet in it. Keep the time on the first packet and keep the hardest g.
       if (prev) {
-        if (prev.e && t - prev.t <= 80 && g > prev.e.g) {
-          prev.e.g = g;
-          prev.e.why = `${g.toFixed(1)} g while the other shoe stayed planted (${Math.round(prev.o.flip)}° off its resting angle, ${Math.round(prev.o.gyro)} °/s, hit ${prev.o.hit.toFixed(1)} g)`;
+        if (t - prev.t <= 80 && g > prev.g) {
+          prev.g = g;
+          if (prev.e) { prev.e.g = g; prev.e.why = this._stompWhy(g, prev.o); }
         }
         return;
       }
@@ -992,11 +994,26 @@
       if (otherLanding(w.spike) || otherLanding(w.landing)) return;
       const o = this._plantedAt(foot, t);
       if (!o) return;
-      const e = this._emit('stomp', foot, t, g,
-        `${g.toFixed(1)} g while the other shoe stayed planted (${Math.round(o.flip)}° off its resting angle, ${Math.round(o.gyro)} °/s, hit ${o.hit.toFixed(1)} g)`);
-      this.stompAt.push({ foot, t, e, o });
+      this.stompAt.push({ foot, t, g, e: null, o });
       while (this.stompAt.length && this.stompAt[0].t < t - 5000) this.stompAt.shift();
-      for (const st of this.seen) this._claimStomp(st);
+    }
+    _stompWhy(g, o) {
+      return `${g.toFixed(1)} g while the other shoe stayed planted (${Math.round(o.flip)}° off its resting angle, ${Math.round(o.gyro)} °/s, hit ${o.hit.toFixed(1)} g)`;
+    }
+    // Decide the stomps that have waited jumpPairMs: fire them, or drop them when the other
+    // shoe landed too or a jump took that landing.
+    _settleStomps(now) {
+      const T = this.T;
+      for (let i = this.stompAt.length - 1; i >= 0; i--) {
+        const h = this.stompAt[i];
+        if (h.e || now - h.t < T.jumpPairMs) continue;
+        const other = h.foot === 'L' ? 'R' : 'L';
+        const otherHit = this._window(other, h.t + 1, h.t + T.jumpPairMs).some(s => (s.g || 0) >= T.landG);
+        const jumped = this.earlyJump && Math.abs(h.t - this.earlyJump.t) <= T.jumpPairMs;
+        if (otherHit || jumped) { this.stompAt.splice(i, 1); continue; }
+        h.e = this._emit('stomp', h.foot, h.t, h.g, this._stompWhy(h.g, h.o));
+        for (const st of this.seen) this._claimStomp(st);
+      }
     }
     // Planted from 0.6 s before the hit through the hit itself. The latest packets have to
     // be planted too: a 0.6 s average can hide the other shoe already leaving, which is the
@@ -1016,6 +1033,7 @@
     _claimStomp(st) {
       if (!st || st.move === 'jump') return;
       for (const h of this.stompAt) {
+        if (!h.e) continue;   // still waiting to see if the other foot lands too
         if (st.foot === h.foot && st.t >= h.t - 800 && st.t <= h.t + 300) { st.move = 'stomp'; return; }
       }
     }
@@ -1057,6 +1075,7 @@
       const land = L.g >= R.g ? L : R;
       this._dropNearStomps(land.t);
       this.earlyJump = { t: land.t, g: land.g, quiet: now + 500 };
+      this.liveJumpAt = land.t;
       this.watch.L.landing = this.watch.R.landing = null;
       for (const st of this.seen) this._owns(st);
       const e = this._emit('jump', 'both', land.peakT, land.g,
@@ -1082,12 +1101,41 @@
     // Feed every step a StepCounter emits (both feet).
     step(st) {
       this._owns(st);
+      this._swingPair(st);
       this._claimStomp(st);
       this.stepQ.push(st); this.stepQ.sort((a, b) => a.t - b.t);
       this.seen.push(st);
       while (this.seen.length && this.seen[0].t < st.t - 5000) this.seen.shift();
     }
-    flush() { this._run(Infinity); }
+    // A jump at any height: both feet swing and leave the ground together. A left and a right
+    // walking swing that start within jumpPairMs, both landing at landG or more. Walking feet
+    // start 230 ms or more apart (350 ms in Vinay's walk); in Liz's jump test every jump's two
+    // swings started 0-130 ms apart and landed 2.8-11.4 g, often under jumpG on one foot.
+    // Side steps barely swing, so they are not part of this. Decided when the second foot's
+    // step arrives, before the page counts it, so these steps are never walking.
+    _swingPair(st) {
+      const T = this.T;
+      if (!st || st.kind !== 'walk' || st.move || st.used || (st.hit || 0) < T.landG) return;
+      const p = this.seen.find(x => x.foot !== st.foot && x.kind === 'walk' && !x.move && !x.used
+        && Math.abs(x.t - st.t) <= T.jumpPairMs && (x.hit || 0) >= T.landG);
+      if (!p) return;
+      p.used = st.used = true; p.move = st.move = 'jump';
+      // Time the jump from this swing's own landing: the hardest hit within 0.6 s of the swing
+      // starting (Liz's jumps land 0.3-0.4 s after it). A step's stored hitAt, or a longer
+      // window, can reach the next jump when jumps come back to back, about a second apart.
+      const start = Math.min(st.t, p.t);
+      const hardest = f => this._window(f, start, start + 600).reduce((m, s) => (s.g || 0) > m.g ? { t: s.t, g: s.g } : m, { t: start, g: 0 });
+      const a = hardest(st.foot), b = hardest(p.foot);
+      const land = a.g >= b.g ? a : b;
+      // The live landing rule already fired for this jump: its landing came during this swing.
+      if (this.liveJumpAt != null && this.liveJumpAt >= start && this.liveJumpAt <= start + T.swingCapMs) return;
+      this._dropNearStomps(land.t);
+      this.earlyJump = { t: land.t, g: land.g, quiet: land.t + 500 };
+      this.lastStep = null;
+      this._emit('jump', 'both', land.t, land.g,
+        `on both feet: both shoes swung ${Math.round(Math.abs(st.t - p.t))} ms apart, landing ${a.g.toFixed(1)} g and ${b.g.toFixed(1)} g`);
+    }
+    flush() { this._settleStomps(Infinity); this._run(Infinity); }
     _run(now) {
       while (this.stepQ.length && now - this.stepQ[0].t >= 1600) this._step(this.stepQ.shift());
     }
