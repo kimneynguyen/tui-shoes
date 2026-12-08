@@ -408,7 +408,7 @@ td.up{color:var(--ok)} td.down{color:#ff9a7a}
       <button class="small" id="clearSounds">Remove dropped sounds</button>
     </div>
     <p class="help">Plays the sound for the movement this page is showing. One sound at a time: a new movement cuts the old one. Quick moves play once; lasting ones loop. Drop a WAV, MP3, OGG, or M4A on a slot, or name a file in <code>sampler/sounds/</code> like <code>07-jump.wav</code>. A dropped file stays in this browser and wins over the folder. Dancer's pose jump, dancer's pose hop-spin, and foot tap stay as slots so those sounds are not lost. This page does not detect them as their own movement; Test plays the slot.</p>
-    <p class="help">Sound is on from your first click on the page; the button turns it off and on. A background song starts with it: five 8-second loops from <code>sampler/TUI-Sounds-main-sounds/1_song-layers/</code> start together, and one more layer fades in every 8 s (melody, hi-hats, kick and bass, clap, chord stabs). After 32 s the full song keeps looping. Movement sounds play on top of it. Once walking is recognised (on the second step), every left and right step plays the next piano note from <code>2_player-piano/</code> (C, D, E, G, A, then back to C). The notes are for walking only: any other movement, running included, stops them, and the next walk starts again on C. Each spin plays a piano run: notes going down for a left spin, up for a right spin, once per body spin (the second shoe's report of the same turn is skipped); a new spin restarts it. Each jump (both feet or one foot) plays the next of seven piano hits, then starts again at the first; standing still between jumps keeps the count, any other movement starts it over. Dancer's pose plays <code>09-dancer</code> once when the pose is registered, getting louder and faster as the raised foot flips higher. <b>Song</b> sets the background song's volume.</p>
+    <p class="help">Sound is on from your first click on the page; the button turns it off and on. A background song starts with it: five 8-second loops from <code>sampler/TUI-Sounds-main-sounds/1_song-layers/</code> start together, and one more layer fades in every 8 s (melody, hi-hats, kick and bass, clap, chord stabs). After 32 s the full song keeps looping. Movement sounds play on top of it. Once walking is recognised (on the second step), every left and right step plays the next piano note from <code>2_player-piano/</code> (C, D, E, G, A, then back to C). The notes are for walking only: any other movement, running included, stops them, and the next walk starts again on C. Each spin plays a piano run: notes going down for a left spin, up for a right spin, once per body spin (the second shoe's report of the same turn is skipped); a new spin restarts it. Each jump (both feet or one foot) plays the next of seven piano hits, then starts again at the first; standing still between jumps keeps the count, any other movement starts it over. Dancer's pose plays <code>09-dancer</code> once when the pose is detected, at one volume and speed; holding the pose or moving through its phases plays nothing more, and a pose that drops out for under 1.5 s and comes back does not replay it. Slots with no file are silent unless <b>Beep when a slot has no file</b> is ticked. <b>Song</b> sets the background song's volume.</p>
     <div class="slots" id="slots"></div>
   </section>
 </main>
@@ -2085,7 +2085,7 @@ document.addEventListener('keydown', unlockSound, true);
 function toggleSound(){
   if (soundOn){
     soundOn = false; soundStarted = false;
-    stopPlaying(); stopStepNotes();
+    stopPlaying(); stopStepNotes(); stopDancer();
     if (audioCtx) audioCtx.suspend().catch(() => {});   // the song pauses in place and stays in step
     $('startBtn').textContent = 'Sound off'; $('startBtn').title = 'Press to turn sound on';
     soundStatus('Sound off.');
@@ -2126,7 +2126,7 @@ async function startSong(){
     return {name: SONG_LAYERS[i], src, g, joins};
   });
 }
-let soundStarted = false, beepEmpty = soundLoad('beepEmpty', true), soundPlaying = null, soundToken = '', soundHold = null;
+let soundStarted = false, beepEmpty = soundLoad('beepEmpty2', false), soundPlaying = null, soundToken = '', soundHold = null;
 const slotOpts = soundLoad('slotOpts', {});
 const soundCounts = Object.fromEntries(SOUNDS.map(m => [m.key, 0]));
 const slots = Object.fromEntries(SOUNDS.map(m => [m.key, {
@@ -2167,16 +2167,16 @@ function playMovement(key){
   if (!key || !soundStarted) return;
   // Walking has no slot sound of its own: each step plays a piano note (updateStepNotes).
   if (key === 'walk'){ soundStatus('Walking: a piano note on each step'); return; }
-  // Dancer's pose plays 09-dancer once when the pose is registered; soundLevel() then
-  // makes it louder and faster as the raised foot flips higher.
+  // Dancer's pose plays 09-dancer once, at a fixed volume and normal speed. It runs on its
+  // own source, so the pose's phases and level, and a brief flicker to another movement, don't change or cut it.
   if (key === 'dancer' && dancerBuffer){
+    stopDancer();
     const ctx = ensureAudio(), src = ctx.createBufferSource(), g = ctx.createGain();
     src.buffer = dancerBuffer; src.loop = false;
-    g.gain.value = STEP_GAIN * (slots.dancer.vol / 100) * 0.3;
-    src.playbackRate.value = 0.85;
+    g.gain.value = STEP_GAIN * (slots.dancer.vol / 100);
     src.connect(g); g.connect(soundMaster); src.start();
-    soundPlaying = {key, src, g, gainScale: STEP_GAIN};
-    src.onended = () => { if (soundPlaying && soundPlaying.src === src) soundPlaying = null; };
+    dancerPlaying = {src, g};
+    src.onended = () => { if (dancerPlaying && dancerPlaying.src === src) dancerPlaying = null; };
     soundStatus("Dancer's pose: 09-dancer");
     return;
   }
@@ -2227,6 +2227,7 @@ function highlightSound(key){
 // and the speed (0.85x to 1.25x); an empty slot's tone rises two octaves instead.
 function soundLevel(m){
   if (!soundPlaying || !m || m.level == null || soundPlaying.key !== m.sound || !audioCtx) return;
+  if (soundPlaying.key === 'dancer') return;   // dancer's pose sound stays as it started
   const lv = Math.max(0, Math.min(1, m.level)), now = audioCtx.currentTime, sp = soundPlaying;
   const vol = (sp.gainScale || 1) * (slots[sp.key].vol / 100) * (0.3 + 0.7 * lv);
   try{
@@ -2242,6 +2243,9 @@ function soundLevel(m){
 function updateSound(m){
   if (soundHold && performance.now() < soundHold.until){ highlightSound(soundHold.key); return; }
   if (soundHold){ soundHold = null; soundToken = '\0'; }
+  const nowMs = performance.now();
+  const dancerNew = !!(m && m.sound === 'dancer' && nowMs - dancerSeenAt > DANCER_REARM_MS);
+  if (m && m.sound === 'dancer') dancerSeenAt = nowMs;
   const token = m && m.sound ? m.sound + (m.soundId != null ? ':' + m.soundId : '') : '';
   if (token !== soundToken){
     const forced = soundToken === '\0';
@@ -2251,6 +2255,7 @@ function updateSound(m){
       if (m && m.sound && m.sound !== 'still' && m.sound !== 'jump' && m.sound !== 'hop') jumpIdx = 0;   // another movement: the next jump starts at hit 1
       if (m && (m.sound === 'jump' || m.sound === 'hop')) playJump(m.sound);
       else if (m && m.sound === 'spin') spinSound(m.soundId);
+      else if (m && m.sound === 'dancer' && !dancerNew){ stopPlaying(); soundStatus("Dancer's pose: 09-dancer already played for this pose"); }
       else if (m && m.sound) playMovement(m.sound);
       else { stopPlaying(); soundStatus('Sound on.'); }
     }
@@ -2387,8 +2392,15 @@ async function loadJumpSounds(){
 }
 // ---------- dancer's pose: 09-dancer, once per pose ----------
 // Sound only: playMovement('dancer') runs once when the page shows dancer's pose (the
-// pose has no soundId, so its phases don't restart it). Detection is not touched.
-let dancerBuffer = null, dancerLoading = false;
+// pose has no soundId, so its phases don't restart it). If the pose was showing less than
+// DANCER_REARM_MS ago (a flicker out and back in), it does not play again. Detection is not touched.
+const DANCER_REARM_MS = 1500;
+let dancerBuffer = null, dancerLoading = false, dancerPlaying = null, dancerSeenAt = -Infinity;
+function stopDancer(){
+  if (!dancerPlaying) return;
+  const {src, g} = dancerPlaying; dancerPlaying = null;
+  try{ g.gain.setTargetAtTime(0, ensureAudio().currentTime, 0.02); src.stop(ensureAudio().currentTime + 0.12); }catch(e){}
+}
 async function loadDancerSound(){
   if (dancerLoading) return;
   dancerLoading = true;
@@ -2478,7 +2490,7 @@ function clearSlot(key){
 function drawSlot(key){
   const s = slots[key], el = $('slot-' + key); if (!el) return;
   const file = el.querySelector('[data-k="file"]');
-  const piano = {walk:'🎹 piano steps: C D E G A', spin:'🎹 piano spins: left ↓ / right ↑', jump:'🎹 piano jump hits 1–7 (shared)', hop:'🎹 piano jump hits 1–7 (shared)', dancer:'🎹 09-dancer (plays once, grows with the pose)'}[key];
+  const piano = {walk:'🎹 piano steps: C D E G A', spin:'🎹 piano spins: left ↓ / right ↑', jump:'🎹 piano jump hits 1–7 (shared)', hop:'🎹 piano jump hits 1–7 (shared)', dancer:'🎹 09-dancer (plays once when the pose is detected)'}[key];
   if (piano){
     el.classList.add('filled'); file.classList.remove('empty');
     file.textContent = piano;
@@ -2564,7 +2576,7 @@ function buildSounds(){
   panel.addEventListener('drop', e => { e.preventDefault(); e.stopPropagation(); dropSounds([...e.dataTransfer.files]); });
   $('startBtn').onclick = toggleSound;
   const be = $('beepEmpty'); be.checked = beepEmpty;
-  be.onchange = () => { beepEmpty = be.checked; soundSave('beepEmpty', beepEmpty); };
+  be.onchange = () => { beepEmpty = be.checked; soundSave('beepEmpty2', beepEmpty); };
   const mv = $('masterVol'); mv.value = masterVol; $('masterVolN').textContent = masterVol + '%';
   mv.oninput = () => { masterVol = +mv.value; $('masterVolN').textContent = masterVol + '%'; const ctx = ensureAudio(); soundMaster.gain.setTargetAtTime(masterVol / 100, ctx.currentTime, 0.03); soundSave('masterVol', masterVol); };
   const sv = $('songVol'); sv.value = songVol; $('songVolN').textContent = songVol + '%';

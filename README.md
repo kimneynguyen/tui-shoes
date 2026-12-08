@@ -68,7 +68,7 @@ The sampler's defaults come from Vinay's walks. Because a different person, or t
 
 ## Dancer's pose and feet to sky: phases and music level
 
-Both poses have three phases and a 0–100% level that can drive the music (the pose's sound gets louder and faster; an empty sound slot plays a rising tone). Angles are from each shoe's resting angle. Pitch only starts a pose, because it stops at ±90°; flip (0 flat, 180 sole up) carries it to the end.
+Both poses have three phases and a 0–100% level shown on the page. Dancer's pose plays `09-dancer` once when the pose is detected, unchanged by the phases or level; an empty sound slot is silent unless "Beep when a slot has no file" is ticked (then it plays a rising tone). Angles are from each shoe's resting angle. Pitch only starts a pose, because it stops at ±90°; flip (0 flat, 180 sole up) carries it to the end.
 
 | | Feet to sky | Dancer's pose |
 |---|---|---|
