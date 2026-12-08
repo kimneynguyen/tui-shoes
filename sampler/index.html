@@ -408,7 +408,7 @@ td.up{color:var(--ok)} td.down{color:#ff9a7a}
       <button class="small" id="clearSounds">Remove dropped sounds</button>
     </div>
     <p class="help">Plays the sound for the movement this page is showing. One sound at a time: a new movement cuts the old one. Quick moves play once; lasting ones loop. Drop a WAV, MP3, OGG, or M4A on a slot, or name a file in <code>sampler/sounds/</code> like <code>07-jump.wav</code>. A dropped file stays in this browser and wins over the folder. Dancer's pose jump, dancer's pose hop-spin, and foot tap stay as slots so those sounds are not lost. This page does not detect them as their own movement; Test plays the slot.</p>
-    <p class="help">Sound is on from your first click on the page; the button turns it off and on. A background song starts with it: five 8-second loops from <code>sampler/TUI-Sounds-main-sounds/1_song-layers/</code> start together, and one more layer fades in every 8 s (melody, hi-hats, kick and bass, clap, chord stabs). After 32 s the full song keeps looping. Movement sounds play on top of it. Once walking is recognised (on the second step), every left and right step plays the next piano note from <code>2_player-piano/</code> (C, D, E, G, A, then back to C). The notes are for walking only: any other movement, running included, stops them, and the next walk starts again on C. Each spin plays a piano run: notes going down for a left spin, up for a right spin, once per body spin (the second shoe's report of the same turn is skipped); a new spin restarts it. Each jump (both feet or one foot) plays the next of seven piano hits, then starts again at the first; standing still between jumps keeps the count, any other movement starts it over. Dancer's pose plays <code>09-dancer</code> once when the pose is detected, at one volume and speed; holding the pose or moving through its phases plays nothing more, and a pose that drops out for under 1.5 s and comes back does not replay it. Slots with no file are silent unless <b>Beep when a slot has no file</b> is ticked. <b>Song</b> sets the background song's volume.</p>
+    <p class="help">Sound is on from your first click on the page; the button turns it off and on. A background song starts with it: five 8-second loops from <code>sampler/TUI-Sounds-main-sounds/1_song-layers/</code> start together, and one more layer fades in every 8 s (melody, hi-hats, kick and bass, clap, chord stabs). After 32 s the full song keeps looping. Movement sounds play on top of it. Once walking is recognised (on the second step), every left and right step plays the next piano note from <code>2_player-piano/</code> (C, D, E, G, A, then back to C). The notes are for walking only: any other movement, running included, stops them, and the next walk starts again on C. Each spin plays a piano run: notes going down for a left spin, up for a right spin, once per body spin (the second shoe's report of the same turn is skipped); a new spin restarts it. Each jump (both feet or one foot) plays the next of seven piano hits, then starts again at the first; standing still between jumps keeps the count, any other movement starts it over. Dancer's pose plays <code>09-dancer</code> once when the pose is detected, at one volume and speed; holding the pose or moving through its phases plays nothing more, and a pose that drops out for under 1.5 s and comes back does not replay it. Feet to sky works the same way with <code>sky_chord-glide_Am-F-C-G-C_twinkles</code>: once when the move is detected, not again for its stages; it rings on while you hold or stand still and fades out when another movement's sound starts. Slots with no file are silent unless <b>Beep when a slot has no file</b> is ticked. <b>Song</b> sets the background song's volume.</p>
     <div class="slots" id="slots"></div>
   </section>
 </main>
@@ -2085,7 +2085,7 @@ document.addEventListener('keydown', unlockSound, true);
 function toggleSound(){
   if (soundOn){
     soundOn = false; soundStarted = false;
-    stopPlaying(); stopStepNotes(); stopDancer();
+    stopPlaying(); stopStepNotes(); stopDancer(); stopSky();
     if (audioCtx) audioCtx.suspend().catch(() => {});   // the song pauses in place and stays in step
     $('startBtn').textContent = 'Sound off'; $('startBtn').title = 'Press to turn sound on';
     soundStatus('Sound off.');
@@ -2154,6 +2154,7 @@ async function startSound(){
   loadSpinSounds().catch(() => {});
   loadJumpSounds().catch(() => {});
   loadDancerSound().catch(() => {});
+  loadSkySound().catch(() => {});
   await resumed;
   scheduleDraw();
 }
@@ -2178,6 +2179,18 @@ function playMovement(key){
     dancerPlaying = {src, g};
     src.onended = () => { if (dancerPlaying && dancerPlaying.src === src) dancerPlaying = null; };
     soundStatus("Dancer's pose: 09-dancer");
+    return;
+  }
+  // Feet to sky plays its chord glide once, the same way; its stages and level don't change it.
+  if (key === 'sky' && skyBuffer){
+    stopSky();
+    const ctx = ensureAudio(), src = ctx.createBufferSource(), g = ctx.createGain();
+    src.buffer = skyBuffer; src.loop = false;
+    g.gain.value = STEP_GAIN * (slots.sky.vol / 100);
+    src.connect(g); g.connect(soundMaster); src.start();
+    skyPlaying = {src, g};
+    src.onended = () => { if (skyPlaying && skyPlaying.src === src) skyPlaying = null; };
+    soundStatus('Feet to sky: ' + SKY_FILE.replace(/\.m4a$/, ''));
     return;
   }
   const m = SOUND[key], s = slots[key];
@@ -2227,7 +2240,7 @@ function highlightSound(key){
 // and the speed (0.85x to 1.25x); an empty slot's tone rises two octaves instead.
 function soundLevel(m){
   if (!soundPlaying || !m || m.level == null || soundPlaying.key !== m.sound || !audioCtx) return;
-  if (soundPlaying.key === 'dancer') return;   // dancer's pose sound stays as it started
+  if (soundPlaying.key === 'dancer' || soundPlaying.key === 'sky') return;   // pose sounds stay as they started
   const lv = Math.max(0, Math.min(1, m.level)), now = audioCtx.currentTime, sp = soundPlaying;
   const vol = (sp.gainScale || 1) * (slots[sp.key].vol / 100) * (0.3 + 0.7 * lv);
   try{
@@ -2246,6 +2259,8 @@ function updateSound(m){
   const nowMs = performance.now();
   const dancerNew = !!(m && m.sound === 'dancer' && nowMs - dancerSeenAt > DANCER_REARM_MS);
   if (m && m.sound === 'dancer') dancerSeenAt = nowMs;
+  const skyNew = !!(m && m.sound === 'sky' && nowMs - skySeenAt > DANCER_REARM_MS);
+  if (m && m.sound === 'sky') skySeenAt = nowMs;
   const token = m && m.sound ? m.sound + (m.soundId != null ? ':' + m.soundId : '') : '';
   if (token !== soundToken){
     const forced = soundToken === '\0';
@@ -2253,9 +2268,11 @@ function updateSound(m){
     if (!forced && m && m.sound) soundCounts[m.sound]++;
     if (soundStarted){
       if (m && m.sound && m.sound !== 'still' && m.sound !== 'jump' && m.sound !== 'hop') jumpIdx = 0;   // another movement: the next jump starts at hit 1
+      if (m && m.sound && m.sound !== 'still' && m.sound !== 'sky') stopSky();   // another movement's sound: the sky chord fades out
       if (m && (m.sound === 'jump' || m.sound === 'hop')) playJump(m.sound);
       else if (m && m.sound === 'spin') spinSound(m.soundId);
       else if (m && m.sound === 'dancer' && !dancerNew){ stopPlaying(); soundStatus("Dancer's pose: 09-dancer already played for this pose"); }
+      else if (m && m.sound === 'sky' && !skyNew){ stopPlaying(); soundStatus('Feet to sky: chord glide already played for this move'); }
       else if (m && m.sound) playMovement(m.sound);
       else { stopPlaying(); soundStatus('Sound on.'); }
     }
@@ -2401,6 +2418,26 @@ function stopDancer(){
   const {src, g} = dancerPlaying; dancerPlaying = null;
   try{ g.gain.setTargetAtTime(0, ensureAudio().currentTime, 0.02); src.stop(ensureAudio().currentTime + 0.12); }catch(e){}
 }
+// ---------- feet to sky: one chord glide, once per move ----------
+// Sound only, like dancer's pose: plays when the page shows feet to sky, not again for its
+// stages or for a flicker under DANCER_REARM_MS. It is 8.7 s long, so it keeps ringing
+// through holding and standing still, and fades out when another movement's sound starts.
+const SKY_FILE = 'sky_chord-glide_Am-F-C-G-C_twinkles.m4a';
+let skyBuffer = null, skyLoading = false, skyPlaying = null, skySeenAt = -Infinity;
+function stopSky(){
+  if (!skyPlaying) return;
+  const {src, g} = skyPlaying; skyPlaying = null;
+  try{ g.gain.setTargetAtTime(0, ensureAudio().currentTime, 0.08); src.stop(ensureAudio().currentTime + 0.5); }catch(e){}
+}
+async function loadSkySound(){
+  if (skyLoading) return;
+  skyLoading = true;
+  try{
+    const r = await fetch(STEP_FOLDER + SKY_FILE);
+    if (!r.ok) throw new Error(r.status);
+    skyBuffer = await decodeAudio(await r.arrayBuffer());
+  }catch(e){ soundStatus('Feet to sky sound ' + SKY_FILE + ' did not load.'); }
+}
 async function loadDancerSound(){
   if (dancerLoading) return;
   dancerLoading = true;
@@ -2490,7 +2527,7 @@ function clearSlot(key){
 function drawSlot(key){
   const s = slots[key], el = $('slot-' + key); if (!el) return;
   const file = el.querySelector('[data-k="file"]');
-  const piano = {walk:'🎹 piano steps: C D E G A', spin:'🎹 piano spins: left ↓ / right ↑', jump:'🎹 piano jump hits 1–7 (shared)', hop:'🎹 piano jump hits 1–7 (shared)', dancer:'🎹 09-dancer (plays once when the pose is detected)'}[key];
+  const piano = {walk:'🎹 piano steps: C D E G A', spin:'🎹 piano spins: left ↓ / right ↑', jump:'🎹 piano jump hits 1–7 (shared)', hop:'🎹 piano jump hits 1–7 (shared)', dancer:'🎹 09-dancer (plays once when the pose is detected)', sky:'🎹 sky chord glide (plays once when feet to sky is detected)'}[key];
   if (piano){
     el.classList.add('filled'); file.classList.remove('empty');
     file.textContent = piano;
