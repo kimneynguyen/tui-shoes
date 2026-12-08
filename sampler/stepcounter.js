@@ -1003,6 +1003,76 @@
     }
   }
 
+  // A forward step counts when the other foot steps forward too. Each shoe still
+  // reports its own swings; this holds the latest one until the opposite foot
+  // steps, then both count. Until that first pair, the same foot swinging again
+  // replaces the one that was waiting, so a repeated swing never counts. After
+  // the feet have alternated, a step that was already waiting counts when the
+  // same foot swings again, and the new swing waits: a run's strides stay, and
+  // a last swing with no other foot after it still does not count. A side step
+  // counts at once and does not confirm a walk. The step object the shoe
+  // reported is left as it was; what counts is a copy. Bluetooth has no forward
+  // axis. A forward step is one the side-step test did not take. A same-foot
+  // landing under 0.5 g within 0.7 s is that step landing, not a new side step:
+  // on these logs every real side step that follows the same foot is 0.5 g or
+  // more, and the walking log's 0.4 g touchdown is the only one under that.
+  class ForwardPairs {
+    constructor(onStep) {
+      this.onStep = onStep || (() => {});
+      this.held = null;
+      this.seenPair = false;
+      this.withinMs = 3500;
+      this.sameStepMs = 700;
+      this.sameStepSideG = 0.5;
+    }
+    reset() { this.held = null; this.seenPair = false; }
+    _wrap(step) { return { step: step, hit: step.hit, hitAt: step.hitAt, knownAt: step.knownAt }; }
+    _emit(h) {
+      const out = Object.assign({}, h.step);
+      out.kind = 'walk';
+      if (h.hit != null) out.hit = h.hit;
+      if (h.hitAt != null) out.hitAt = h.hitAt;
+      if (h.knownAt != null) out.knownAt = h.knownAt;
+      if (h.again != null) out.why = `${out.why}; the same foot came down again at ${h.again.toFixed(2)} g, sideways ${(h.againSide || 0).toFixed(2)} g, and that was still this step`;
+      this.onStep(out);
+    }
+    push(step) {
+      if (step.kind === 'side') {
+        if (this._sameLanding(step)) return;
+        this.onStep(step);
+        return;
+      }
+      if (step.kind !== 'walk' && step.kind !== 'small') { this.onStep(step); return; }
+      const now = this._wrap(step);
+      if (this.held && this.held.step.foot === step.foot) {
+        if (this.seenPair) this._emit(this.held);
+        this.held = now;
+        return;
+      }
+      if (this.held && Math.abs(step.t - this.held.step.t) <= this.withinMs) {
+        this._emit(this.held);
+        this._emit(now);
+        this.held = null;
+        this.seenPair = true;
+        return;
+      }
+      this.held = now;
+    }
+    // The foot came down again on the step already waiting. The sideways push
+    // is too small to be its own side step.
+    _sameLanding(step) {
+      const h = this.held;
+      if (!h || h.step.foot !== step.foot) return false;
+      if (step.t < h.step.t || step.t - h.step.t > this.sameStepMs) return false;
+      if ((step.sidePeak || 0) >= this.sameStepSideG) return false;
+      if ((step.hit || 0) > (h.hit || 0)) { h.hit = step.hit; h.hitAt = step.hitAt; }
+      if (step.knownAt != null && (h.knownAt == null || step.knownAt > h.knownAt)) h.knownAt = step.knownAt;
+      h.again = step.hit || 0;
+      h.againSide = step.sidePeak || 0;
+      return true;
+    }
+  }
+
   // Walking, running, or standing still from both shoes' recent steps.
   // now: same clock as the step times. wasRunning keeps a run going down to runExitSpm.
   // Cadence is measured per foot (the same foot from one step to its next), then
@@ -1010,9 +1080,9 @@
   // shuffling at once would otherwise read as hundreds of steps/min.
   // feetLive: how many shoes are sending. With both, walking needs steps from both feet, so the
   // lift and slam of a stomp, or a shuffle on one foot, is not walking.
-  // Walking itself starts on the packet that counts the third step in the last 3.5 s
-  // (left and right both count). A step counts on the packet that closes it, knownAt,
-  // not at the start of its swing. Running and side stepping still use the steps' own times.
+  // Walking starts on the packet that counts the second forward step, the other
+  // foot confirming the first. knownAt is the packet that closed that step, not
+  // the start of its swing. Running and side stepping still use the steps' own times.
   function classify(steps, now, T, wasRunning, feetLive) {
     T = Object.assign({}, DEFAULTS, T || {});
     // A pair that will be a jump on both feet is not walking, even before the jump is decided.
@@ -1068,9 +1138,9 @@
       const dir = lastTwo[1].dir;
       return Object.assign(base, { state: 'side', dir, reason: `last two steps were side steps, the latest ${dir > 0 ? 'to the right' : 'to the left'}` });
     }
-    // Walking waits until the third step is counted. knownAt is that step's packet;
-    // the swing start is earlier, and a later sample must not move the start.
-    const known = recent.filter(s => s.knownAt == null || s.knownAt <= now)
+    // Walking starts when the other foot has confirmed the first forward step.
+    // knownAt is that confirming step's packet. A side step is not one of the two.
+    const known = recent.filter(s => s.kind === 'walk' && (s.knownAt == null || s.knownAt <= now))
       .slice().sort((a, b) => (a.knownAt == null ? a.t : a.knownAt) - (b.knownAt == null ? b.t : b.knownAt) || a.t - b.t);
     const needBoth = feetLive === undefined || feetLive >= 2;
     let at = null;
@@ -1080,10 +1150,19 @@
       const pkt = s.knownAt == null ? s.t : s.knownAt;
       const win = seen.filter(x => x.t >= pkt - 3500 && x.t <= pkt);
       const both = !needBoth || (win.some(x => x.foot === 'L') && win.some(x => x.foot === 'R'));
-      if (win.length >= 3 && both) { at = pkt; break; }
+      if (win.length >= 2 && both) { at = pkt; break; }
     }
-    if (at == null) return { state: 'still', recent: known.length, oneFoot: needBoth && known.length >= 3 && !(known.some(s => s.foot === 'L') && known.some(s => s.foot === 'R')) };
+    if (at == null) return { state: 'still', recent: known.length, oneFoot: needBoth && known.length >= 2 && !(known.some(s => s.foot === 'L') && known.some(s => s.foot === 'R')) };
     return Object.assign(base, { state: 'walk', at, recent: known.length });
+  }
+
+  // Running and side stepping are decided from every swing the shoes reported.
+  // Walking is decided from the forward steps that counted (one foot, then the
+  // other). A run or a side step wins, so holding a step back cannot move them.
+  function decideGait(swings, steps, now, T, wasRunning, feetLive) {
+    const raw = classify(swings, now, T, wasRunning, feetLive);
+    if (raw.state === 'run' || raw.state === 'side') return raw;
+    return classify(steps, now, T, false, feetLive);
   }
 
   // One line of a sampler log: "  12.34  L  BT  L,state,spins,push,steps,stepMs,pitch,roll,peakG,yaw,gyro,flags,..."
@@ -1104,7 +1183,7 @@
     return out;
   }
 
-  const api = { StepCounter, SpinTracker, DancerTracker, HopStompTracker, SkyTracker, DEFAULTS, parseLog, median, classify };
+  const api = { StepCounter, SpinTracker, DancerTracker, HopStompTracker, SkyTracker, ForwardPairs, DEFAULTS, parseLog, median, classify, decideGait };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Steps = api;
 })(typeof window !== 'undefined' ? window : this);
