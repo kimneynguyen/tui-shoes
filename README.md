@@ -26,12 +26,58 @@ What if the way you moved made the music?
 
 | Folder | What it is | Goes on |
 |---|---|---|
-| `xiao_radio/` | Sends the numbers to the laptop by Bluetooth | Each XIAO ESP32-C6 |
-| `sampler/` | The movement detection app | The laptop (open in Chrome) |
+| `xiao_foot/` | Reads the gyro and laser on the shoe and sends them to the laptop by Bluetooth (the current shoe code) | Each XIAO |
+| `xiao_radio/` | Older relay: passes a Minima's numbers on by Bluetooth | Each XIAO ESP32-C6 |
+| `sampler/` | The movement detection app (`index.html`), plus `tilt.html` to check how each board sits | The laptop (open in Chrome) |
 | `tinkercad/` | The Tinkercad practice model | Tinkercad (two Unos) |
 | `gyro/` | Reads input on four axis of the gyro (axis, tilt, spin, airtime) | Each MPU-6050 gyro |
 
-Before you upload, set `FOOT` to `L` for the left shoe or `R` for the right shoe. Do it in the config file of the XIAO_RADIO code.
+Before you upload `xiao_foot`, set `FOOT` and `PLAYER` at the top of `xiao_foot/config.h` (see "Two pairs of shoes" below).
+
+## Two pairs of shoes
+
+There are two pairs, so two people can play at once. Every shoe runs the same `xiao_foot` code; only two lines in `xiao_foot/config.h` change:
+
+| Shoe | `FOOT` | `PLAYER` | Shows up in Bluetooth as | Board |
+|---|---|---|---|---|
+| First pair, left | `'L'` | `1` | `MusicShoe-L` | XIAO ESP32-C6 |
+| First pair, right | `'R'` | `1` | `MusicShoe-R` | XIAO ESP32-C6 |
+| Second pair (clip-ons), left | `'L'` | `2` | `MusicShoe-L2` | XIAO ESP32-C6 |
+| Second pair (clip-ons), right | `'R'` | `2` | `MusicShoe-R2` | XIAO ESP32-C3 |
+
+The file in the repo is set to the first pair's left shoe (`'L'`, `1`). Pick the matching board in Arduino (**XIAO_ESP32C6** or **XIAO_ESP32C3**). Uploading for a C6 to a C3 fails with "This chip is ESP32-C3, not ESP32-C6".
+
+**The L2 board sits turned.** On the second pair's left clip-on, the gyro board is mounted a quarter turn from the others, so lifting the toes showed up as roll instead of pitch (toes up read roll −20° instead of pitch +20°). `xiao_foot/config.h` fixes this with `FORWARD_TURN`, which turns the toe direction about the board's up axis. It is `-90` only when `PLAYER 2` and `FOOT 'L'`, and `0` for every other shoe, so the first pair and R2 are unchanged. If a board is ever moved in its clip, check it on `tilt.html` (below) and change `FORWARD_TURN` (0, -90, 90 or 180).
+
+Power each shoe on while it sits flat: "flat" is saved at power-on (or with key `c` in the Serial Monitor).
+
+## Checking how a board sits: tilt.html
+
+Open `http://localhost:8000/tilt.html` (or **Tilt check** in the sampler's header). Connect both shoes, stand flat, press **Zero**, then run the quick tests (toes up, toes down, tip outside, tip inside). Each shoe gets OK, or "roll moved instead" with the `FORWARD_TURN` that would fix it. The **Preview turn** menu shows what a shoe would read after that change, without uploading.
+
+## Calibrating a wearer or a placement: profiles
+
+The sampler's defaults come from Vinay's walks. Because a different person, or the same person with the clip placed differently, moves differently, the **Calibrate** tab records a profile per try:
+
+1. Type a profile name and the shoe placement, press **Start recording**.
+2. Stand still 3 s, then walk at a normal pace for 10 s.
+3. The page measures each foot's swing, landing and pace, scales the walk, run, jump and stomp thresholds from them, and applies them right away. The log is saved automatically (named after the profile); **Save log** saves it again later.
+4. Below the thresholds, the same live views as the Steps tab show every action with the new numbers, and **Test every action** counts walk, run, side step, spin, stomp, jump, dancer's pose and feet to sky for this profile.
+
+**Default (Vinay)** never changes. Profiles are kept in the browser (switch, rename or delete them at the bottom of the tab; **All profiles** compares them). Side step, spin, dancer's pose and feet to sky keep the default thresholds; run, jump and stomp are estimated from the walk.
+
+## Dancer's pose and feet to sky: phases and music level
+
+Both poses have three phases and a 0–100% level that can drive the music (the pose's sound gets louder and faster; an empty sound slot plays a rising tone). Angles are from each shoe's resting angle. Pitch only starts a pose, because it stops at ±90°; flip (0 flat, 180 sole up) carries it to the end.
+
+| | Feet to sky | Dancer's pose |
+|---|---|---|
+| Starts (phase 1) | one foot pitch ≥ +30° for 0.4 s, other foot flat | one foot pitch ≤ −45° for 0.3 s, other foot flat and still |
+| Phase 2 | leading foot flip ≥ 60° | raised foot flip ≥ 90° |
+| Phase 3 | both feet flip ≥ 150°, held 0.8 s | raised foot flip ≥ 150°, held 0.5 s |
+| Level | half from each foot, flip 30° → 150° | raised foot flip 45° → 150° |
+
+Every number is in the sampler's **Thresholds** section, including a pitch sign per shoe. These are first guesses; saved logs in `sampler/logs/` can be dropped on the page to replay them.
 
 ## Parts (for both shoes)
 

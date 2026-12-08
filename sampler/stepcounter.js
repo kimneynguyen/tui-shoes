@@ -105,6 +105,27 @@
     skyDownFlip: 30,      // °. In stage 1 the other foot stays within this of its own resting angle
     skyGraceMs: 400,      // a wobble out of a stage shorter than this does not end it
     skyWaitMs: 3000,      // after the first foot stops rising, the second has this long to start
+    // Pose phases (PosePhases), for music that grows through feet to sky and dancer's pose.
+    // Pitch is + toes up, - toes down; flip is 0 flat to 180 sole up. Both are measured from
+    // each shoe's resting angle (learned while both feet stand still). Pitch stops at 90°, so
+    // pitch only starts a pose and flip carries it to the end.
+    phSkyPitch: 30,       // °. Feet to sky starts when one foot's toes are up this far...
+    phSkyStartMs: 400,    // ...for this long, with the other foot flat (walking heel strikes peak about 20°)
+    phSkyP2: 60,          // °. Phase 2 once the leading foot's flip passes this
+    phSkyFrom: 30,        // °. The music level starts at this flip (0%) and is full at phFullFlip
+    phDancerPitch: 45,    // °. Dancer's pose starts when one foot's toes are down this far...
+    phDancerStartMs: 300, // ...for this long, with the other foot flat and still (walking push-off reaches -32 to -43°)
+    phDancerP2: 90,       // °. Phase 2 once the raised foot's flip passes this
+    phDancerFrom: 45,     // °. The music level starts at this flip (0%) and is full at phFullFlip
+    phFullFlip: 150,      // °. Phase 3, the pose itself: flip at or past this (180 = sole straight up)
+    phSkyHoldMs: 800,     // phase 3 of feet to sky: both feet past phFullFlip this long
+    phDancerHoldMs: 500,  // phase 3 of dancer's pose: the raised foot past phFullFlip this long
+    phStandFlip: 30,      // °. The other foot counts as flat within this of its resting flip
+    phStandGyro: 150,     // °/s. ...and still: its average rotation over 0.3 s under this
+    phEndFlip: 20,        // °. The pose ends when its feet are back within this of rest...
+    phEndMs: 500,         // ...for this long
+    phPitchSignL: 1,      // -1 if the left shoe reads toes up as negative pitch in this placement
+    phPitchSignR: 1,      // same for the right shoe
   };
 
   const median = a => {
@@ -740,6 +761,156 @@
     off(foot, flip) { const r = this.rest[foot]; return r === null ? flip : Math.abs(flip - r); }
   }
 
+  // A shoe's resting value of one reading (flip or pitch): its median while both shoes have
+  // been still for 0.6 s. Values further than maxAbs from 0 are never a resting foot.
+  class RestAngle {
+    constructor(key, maxAbs) { this.key = key; this.maxAbs = maxAbs; this.rest = { L: null, R: null }; this.since = { L: null, R: null }; this.vals = { L: [], R: [] }; }
+    push(foot, s) {
+      const v = s[this.key];
+      // Only a foot near flat can be resting: a pose held still (sole up) is not.
+      const flatish = !Number.isFinite(s.flip) || s.flip <= 40;
+      const still = (s.gyro || 0) <= 30 && Math.abs((s.g || 1) - 1) <= 0.15 && Number.isFinite(v) && flatish;
+      if (!still) { this.since[foot] = null; this.vals[foot] = []; return; }
+      if (this.since[foot] === null) this.since[foot] = s.t;
+      const a = this.vals[foot];
+      a.push({ t: s.t, v });
+      while (a.length && a[0].t < s.t - 1500) a.shift();
+      const other = foot === 'L' ? 'R' : 'L';
+      if (this.since[other] !== null && s.t - this.since[foot] >= 600 && s.t - this.since[other] >= 600) {
+        for (const x of ['L', 'R']) {
+          if (!this.vals[x].length) continue;
+          const vs = this.vals[x].map(y => y.v);
+          // A slow, quiet lift is not standing: the value has to hold within 4° for the window.
+          if (Math.max(...vs) - Math.min(...vs) > 4) continue;
+          const m = median(vs);
+          if (Math.abs(m) <= this.maxAbs) this.rest[x] = m;
+        }
+      }
+    }
+  }
+
+  // Feet to sky and dancer's pose as three phases and a 0-1 music level.
+  //   Feet to sky starts when one foot's pitch is phSkyPitch or more (toes up) for phSkyStartMs
+  //   while the other foot is flat. Phase 1 from there, phase 2 once that foot's flip passes
+  //   phSkyP2, phase 3 once both feet are past phFullFlip for phSkyHoldMs. Level: half from
+  //   each foot, each rising from phSkyFrom to phFullFlip, so it is full only with both up.
+  //   Dancer's pose starts when one foot's pitch is -phDancerPitch or less (toes down) for
+  //   phDancerStartMs while the other stands flat and still. Phase 2 past phDancerP2, phase 3
+  //   past phFullFlip for phDancerHoldMs. Level: the raised foot's flip from phDancerFrom to phFullFlip.
+  //   Either ends once its feet are back within phEndFlip of rest for phEndMs.
+  // Angles are from each shoe's resting angle. segs: phase history; trail: levels over time.
+  class PosePhases {
+    constructor(T) {
+      this.T = Object.assign({}, DEFAULTS, T || {});
+      this.rest = { flip: new RestAngle('flip', 45), pitch: new RestAngle('pitch', 45) };
+      this.last = { L: null, R: null };
+      this.gyros = { L: [], R: [] };
+      this.cand = {};
+      this.act = null;
+      this.segs = [];
+      this.trail = [];
+      this.poses = [];
+    }
+    rel(foot, key) {
+      const s = this.last[foot];
+      if (!s || !Number.isFinite(s[key])) return null;
+      const r = this.rest[key].rest[foot] || 0;
+      if (key === 'flip') return Math.max(0, s[key] - r);
+      return (s[key] - r) * (foot === 'L' ? this.T.phPitchSignL : this.T.phPitchSignR);
+    }
+    _calm(foot, t) {
+      const g = this.gyros[foot].filter(x => x.t >= t - 300);
+      return g.length ? g.reduce((a, x) => a + x.v, 0) / g.length : 0;
+    }
+    _flat(foot, t) { const f = this.rel(foot, 'flip'); return f !== null && f <= this.T.phStandFlip && this._calm(foot, t) <= this.T.phStandGyro; }
+    push(foot, s) {
+      this.rest.flip.push(foot, s);
+      this.rest.pitch.push(foot, s);
+      this.last[foot] = s;
+      this.gyros[foot].push({ t: s.t, v: s.gyro || 0 });
+      while (this.gyros[foot].length && this.gyros[foot][0].t < s.t - 1000) this.gyros[foot].shift();
+      this.update(s.t);
+    }
+    _held(key, ok, t, ms) {
+      if (!ok) { delete this.cand[key]; return false; }
+      if (this.cand[key] == null) this.cand[key] = t;
+      return t - this.cand[key] >= ms;
+    }
+    _ramp(flip, from) { return flip === null ? 0 : Math.min(1, Math.max(0, (flip - from) / (this.T.phFullFlip - from))); }
+    _setPhase(phase, t) {
+      const a = this.act;
+      if (a.phase === phase) return;
+      const seg = this.segs[this.segs.length - 1];
+      if (seg && seg.to === null) seg.to = t;
+      a.phase = phase;
+      a.maxPhase = Math.max(a.maxPhase, phase);
+      this.segs.push({ action: a.action, phase, from: t, to: null });
+    }
+    _end(t) {
+      const a = this.act, seg = this.segs[this.segs.length - 1];
+      if (seg && seg.to === null) seg.to = a.lastUp;
+      a.end = a.lastUp;
+      this.poses.push(a);
+      this.act = null;
+      this.cand = {};
+    }
+    update(t) {
+      const T = this.T, L = this.last.L, R = this.last.R;
+      if (!L || !R) return;
+      if (this.act && (t - L.t > 600 || t - R.t > 600)) { this._end(t); return; }
+      if (!this.act) {
+        for (const [lead, other] of [['L', 'R'], ['R', 'L']]) {
+          const p = this.rel(lead, 'pitch');
+          if (p === null) continue;
+          const flat = this._flat(other, t);
+          if (this._held('sky' + lead, p >= T.phSkyPitch && flat, t, T.phSkyStartMs)) { this.act = { action: 'sky', lead, since: t, phase: 0, maxPhase: 0, maxLevel: 0, lastUp: t, fullSince: null }; break; }
+          if (this._held('dancer' + lead, p <= -T.phDancerPitch && flat, t, T.phDancerStartMs)) { this.act = { action: 'dancer', lead, since: t, phase: 0, maxPhase: 0, maxLevel: 0, lastUp: t, fullSince: null }; break; }
+        }
+        if (!this.act) { this._trail(t, 0, 0); return; }
+        this._setPhase(1, t);
+      }
+      const a = this.act, other = a.lead === 'L' ? 'R' : 'L';
+      const fl = this.rel(a.lead, 'flip'), fo = this.rel(other, 'flip'), pl = this.rel(a.lead, 'pitch');
+      let level, phase, full;
+      if (a.action === 'sky') {
+        level = 0.5 * this._ramp(fl, T.phSkyFrom) + 0.5 * this._ramp(fo, T.phSkyFrom);
+        full = fl >= T.phFullFlip && fo >= T.phFullFlip;
+        phase = fl >= T.phSkyP2 ? 2 : 1;
+      } else {
+        level = this._ramp(fl, T.phDancerFrom);
+        full = fl >= T.phFullFlip;
+        phase = fl >= T.phDancerP2 ? 2 : 1;
+      }
+      if (full) { if (a.fullSince === null) a.fullSince = t; } else a.fullSince = null;
+      if (full && t - a.fullSince >= (a.action === 'sky' ? T.phSkyHoldMs : T.phDancerHoldMs)) phase = 3;
+      a.level = level; a.maxLevel = Math.max(a.maxLevel, level);
+      // Still up: the lead foot (or for feet to sky, either foot) away from rest.
+      const up = (fl !== null && fl > T.phEndFlip) || (pl !== null && Math.abs(pl) > T.phEndFlip) || (a.action === 'sky' && fo !== null && fo > T.phEndFlip);
+      // On the way back down the phase does not drop to 1 again; the level does fall.
+      // A drop to a lower phase has to last 250 ms, so one shoe's packet arriving before the
+      // other's does not flicker the phase.
+      if (up) {
+        a.lastUp = t;
+        if (phase >= a.phase) { a.downSince = null; this._setPhase(phase, t); }
+        else { if (a.downSince == null) a.downSince = t; if (t - a.downSince >= 250) this._setPhase(phase, t); }
+      }
+      else if (t - a.lastUp > T.phEndMs) { this._end(t); this._trail(t, 0, 0); return; }
+      this._trail(t, a.action === 'sky' ? level : 0, a.action === 'dancer' ? level : 0);
+    }
+    _trail(t, sky, dancer) {
+      const prev = this.trail[this.trail.length - 1];
+      if (prev && t - prev.t < 40) { prev.sky = Math.max(prev.sky, sky); prev.dancer = Math.max(prev.dancer, dancer); return; }
+      this.trail.push({ t, sky, dancer });
+      while (this.trail.length && this.trail[0].t < t - 600000) this.trail.shift();
+    }
+    now(t) {
+      const a = this.act;
+      const feet = Object.fromEntries(['L', 'R'].map(f => [f, { pitch: this.rel(f, 'pitch'), flip: this.rel(f, 'flip'), restPitch: this.rest.pitch.rest[f], restFlip: this.rest.flip.rest[f] }]));
+      if (!a) return { action: null, phase: 0, level: 0, feet };
+      return { action: a.action, lead: a.lead, phase: a.phase, level: a.level || 0, since: a.since, heldMs: a.fullSince !== null ? t - a.fullSince : 0, feet };
+    }
+  }
+
   // Stomps and jumps. Stomps come from landing hits; jumps from the steps the StepCounters find,
   // because one walking step can hit a shoe twice and one foot's landing jolts the other shoe too.
   //   stomp: a hit of stompG or more on the packet where the foot hits, while the other shoe
@@ -1183,7 +1354,7 @@
     return out;
   }
 
-  const api = { StepCounter, SpinTracker, DancerTracker, HopStompTracker, SkyTracker, ForwardPairs, DEFAULTS, parseLog, median, classify, decideGait };
+  const api = { StepCounter, SpinTracker, DancerTracker, HopStompTracker, SkyTracker, ForwardPairs, PosePhases, DEFAULTS, parseLog, median, classify, decideGait };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Steps = api;
 })(typeof window !== 'undefined' ? window : this);

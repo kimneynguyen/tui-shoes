@@ -94,26 +94,71 @@ td.L{color:var(--L)} td.R{color:var(--R)}
 .slot .opts input[type=range]{flex:1;min-width:0}
 .slot input[type=file]{display:none}
 .slot .count{font-size:11px;color:var(--mute);margin-left:auto}
+[hidden]{display:none!important}
+.tabs{display:flex;gap:4px;padding:10px 20px 0;border-bottom:1px solid var(--line);max-width:1320px;margin:0 auto}
+.tabs button{border:0;border-bottom:2px solid transparent;border-radius:8px 8px 0 0;background:none;padding:8px 16px;font-weight:600;color:var(--mute)}
+.tabs button.on{color:var(--text);border-bottom-color:var(--accent);background:#171a21}
+#calView{grid-template-columns:minmax(0,1fr)}
+#calView>*{min-width:0}
+.calLive{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px}
+.calLive>*{min-width:0}
+@media(max-width:900px){.calLive{grid-template-columns:minmax(0,1fr)}}
+.calHead{display:flex;align-items:center;gap:16px;flex-wrap:wrap}
+.calSay{font-size:34px;font-weight:750;line-height:1.15}
+.calSay.still{color:var(--text)} .calSay.walk{color:var(--ok)} .calSay.done{color:var(--accent)} .calSay.bad{color:var(--bad)}
+.calBar{position:relative;display:flex;height:34px;border-radius:10px;overflow:hidden;background:#0a0c10;margin:14px 0 4px;border:1px solid var(--line)}
+.calBar div{display:flex;white-space:nowrap;overflow:hidden;padding:0 6px;align-items:center;justify-content:center;font-size:12px;font-weight:650;color:var(--mute);text-transform:uppercase;letter-spacing:.07em;z-index:1}
+.calBar .seg1{flex:3;border-right:1px solid var(--line)} .calBar .seg2{flex:10}
+.calBar .fill{position:absolute;left:0;top:0;bottom:0;width:0;background:#3a4050;z-index:0}
+.calBar .fill.walk{background:color-mix(in srgb,var(--ok) 45%,#12151b)}
+#calCv{height:220px}
+.calGrid{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+@media(max-width:900px){.calGrid{grid-template-columns:1fr}}
+.profBadge{font-size:12px;font-weight:650;color:var(--accent);border:1px solid var(--accent);border-radius:999px;padding:3px 10px;cursor:pointer;background:none}
+.profRow{display:flex;flex-wrap:wrap;gap:10px;align-items:end}
+.profRow label{display:flex;flex-direction:column;gap:3px;font-size:12px;color:var(--mute)}
+.profRow input[type=text]{min-width:220px}
+.testGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;margin-top:8px}
+.testCell{border:1px solid var(--line);border-radius:10px;padding:8px 10px;background:#12151b;display:flex;justify-content:space-between;align-items:center}
+.testCell b{font-size:20px;font-variant-numeric:tabular-nums}
+.testCell.ok{border-color:var(--ok);background:color-mix(in srgb,var(--ok) 12%,#12151b)}
+.testCell.ok span::before{content:"✓ ";color:var(--ok);font-weight:700}
+.cmp td,.cmp th{white-space:nowrap}
+.phRow{display:grid;grid-template-columns:130px 1fr 56px;gap:12px;align-items:center;margin:10px 0}
+.phName{font-weight:700;font-size:15px}
+.phChips{display:flex;gap:6px;margin-bottom:6px;flex-wrap:wrap}
+.phChips span{font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--mute);border:1px solid var(--line);border-radius:999px;padding:2px 9px}
+.phChips span.on{color:#12151b;background:var(--c);border-color:var(--c)}
+.phBar{height:18px;border-radius:9px;background:#0a0c10;border:1px solid var(--line);overflow:hidden}
+.phFill{height:100%;width:0;background:linear-gradient(90deg,color-mix(in srgb,var(--c) 35%,#12151b),var(--c));transition:width .12s linear}
+.phPct{font-size:22px;font-weight:750;font-variant-numeric:tabular-nums;text-align:right}
+td.up{color:var(--ok)} td.down{color:#ff9a7a}
 </style>
 </head>
 <body>
 <header>
   <h1>Step counter</h1>
+  <button class="profBadge" id="profBadge" title="Open the Calibrate tab">Profile: Default</button>
   <button class="L" id="bleL">Connect Left shoe</button>
   <button class="R" id="bleR">Connect Right shoe</button>
   <button id="saveLog" title="Every packet from both shoes, plus each step and each Walking / Standing still change, in the sampler's log format">Save log</button>
   <button id="clearLog" class="small">Clear log</button>
   <span class="help" id="logInfo" style="margin:0">0 lines</span>
+  <a href="tilt.html" target="_blank" title="Live pitch, roll and flip per shoe, and a quick test of how each board sits">Tilt check</a>
   <div class="status" id="status">Connect both shoes, then walk.</div>
 </header>
-<main>
-  <section class="panel full now">
+<nav class="tabs">
+  <button id="tabSteps" class="on">Steps</button>
+  <button id="tabCal">Calibrate</button>
+</nav>
+<main id="stepsView">
+  <section class="panel full now" data-live>
     <div class="label">Movement now</div>
     <div class="nowMove" id="nowMove">Not connected</div>
     <div class="help" id="nowWhy">Connect the left and right shoes.</div>
   </section>
 
-  <section class="panel full" id="allPanel">
+  <section class="panel full" id="allPanel" data-live>
     <h2>All movements <span class="help" style="margin:0 0 0 auto">Lit while it is happening; a spin, stomp or jump stays lit 2.5 s. Counts since connecting.</span>
       <select id="tlSpan" title="How much time the timeline shows"><option value="30000">Last 30 s</option><option value="60000" selected>Last 1 min</option><option value="300000">Last 5 min</option><option value="0">Since connecting</option></select></h2>
     <div class="tiles" id="tiles"></div>
@@ -126,7 +171,7 @@ td.L{color:var(--L)} td.R{color:var(--R)}
     <p class="help" style="margin:0">Calibrated to Vinay's walks across a concrete room. Each shoe counts its own steps from the gyro board. A <b>walking step</b> is one swing over that shoe's swing line (150 °/s), followed by a landing of at least 1.3 g. It counts only when the other foot then steps forward too: a swing of one foot does not count, and the same foot swinging again before the other foot steps does not count either. The first step counts on the packet where the other foot steps. Bluetooth has no forward axis, so a forward step is one that was not a side step. A <b>small step</b>, like a side step, is a short move that lands at 1.3 g or more and then stays still. <b>Walking</b> means those two forward steps, one on each foot, in the last 3.5 s, and it starts on the packet of the second step. Steps per minute is each foot's own rhythm, doubled. In a run the gyro never rests between strides, so a landing of 6 g or more ends that stride at its next short dip. <b>Running</b> needs 130 steps/min or more from real swings, plus hard landings (5.5 g or more on average) or fast swings (550 °/s left, 500 °/s right). At 155 steps/min or more it is running even with soft landings. It stays running until the pace drops under 115. From Vinay's two runs on concrete: 165-190 steps/min, landings about 9.5 g, swings about 670 °/s. His walk: 93-98 steps/min, about 3 g, about 400 °/s. The laser is not used to count, because its height changes with the wearer, the floor, and the clip.</p>
   </section>
 
-  <section class="panel shoe" id="cardL">
+  <section class="panel shoe" id="cardL" data-live>
     <h2><span class="dot" id="liveL"></span><span style="color:var(--L)">Left</span></h2>
     <div class="big"><span id="countL">0</span><small>steps</small></div>
     <div class="kv">
@@ -139,7 +184,7 @@ td.L{color:var(--L)} td.R{color:var(--R)}
     </div>
     <div class="warn" id="warnL"></div>
   </section>
-  <section class="panel shoe" id="cardR">
+  <section class="panel shoe" id="cardR" data-live>
     <h2><span class="dot" id="liveR"></span><span style="color:var(--R)">Right</span></h2>
     <div class="big"><span id="countR">0</span><small>steps</small></div>
     <div class="kv">
@@ -164,7 +209,7 @@ td.L{color:var(--L)} td.R{color:var(--R)}
     <div class="help" id="markInfo" style="min-height:18px"></div>
   </section>
 
-  <section class="panel" id="sidePanel">
+  <section class="panel" id="sidePanel" data-live>
     <h2>Side steps</h2>
     <p class="help" style="margin:0 0 8px">A <b>side step</b> is a small step (the foot barely swings) whose sideways push reaches <span id="sideGText">0.3</span> g. Two side steps in a row is <b>Side stepping</b>. The direction is where the foot ended up: the sideways push is added up from lift-off until the last landing hit. The foot pushes one way to start and the other way to stop, and the first sample past the line is not the direction. A swing that is not held on the walk line stays a side step when the sideways push reaches 1.1 g, even if the landing spikes the gyro. A real walking swing still is not one: it holds the line, and forward walking pushes sideways too (0.5-2.4 g for Vinay). A second touchdown on the same foot, while that sideways push is still going, extends the same step through the final landing. To check the signs: step to the <b>right</b> once with each foot. If that shoe comes out <b>left</b>, pick −1; otherwise keep +1.</p>
     <div class="row">
@@ -174,7 +219,7 @@ td.L{color:var(--L)} td.R{color:var(--R)}
     <div class="scroll" style="margin-top:10px;max-height:200px"><table><thead><tr><th>Time</th><th>Shoe</th><th>Direction</th><th>Sideways</th></tr></thead><tbody id="sideBody"></tbody></table></div>
   </section>
 
-  <section class="panel" id="fbPanel">
+  <section class="panel" id="fbPanel" data-live>
     <h2>Front-to-back steps</h2>
     <p class="help" style="margin:0 0 8px">A <b>front-to-back step</b> is every counted step that is not a side step: a walking or running swing, or a small step that does not push sideways. <b>Forward or backward needs the forward axis, and the Bluetooth packet does not have it.</b> Over Bluetooth this list shows the step and leaves the direction blank. With a shoe on USB (key 2, below), that shoe's own steps get a direction from the first forward push past <span id="fwdGText">0.3</span> g: + forward, − backward.</p>
     <div class="row">
@@ -183,7 +228,7 @@ td.L{color:var(--L)} td.R{color:var(--R)}
     <div class="scroll" style="margin-top:10px;max-height:200px"><table><thead><tr><th>Time</th><th>Shoe</th><th>From</th><th>Direction</th><th>Details</th></tr></thead><tbody id="fbBody"></tbody></table></div>
   </section>
 
-  <section class="panel full" id="spinPanel">
+  <section class="panel full" id="spinPanel" data-live>
     <h2>Spins <span class="help" style="margin:0 0 0 auto">Left teal, right orange</span></h2>
     <div class="spinBig">
       <div><span class="help">Left</span><b id="spinNL" style="color:var(--L)">0</b></div>
@@ -202,7 +247,7 @@ td.L{color:var(--L)} td.R{color:var(--R)}
     <div class="scroll" style="margin-top:10px;max-height:180px"><table><thead><tr><th>Time</th><th>Shoe</th><th>Direction</th><th>Details</th></tr></thead><tbody id="spinBody"></tbody></table></div>
   </section>
 
-  <section class="panel full" id="dancerPanel">
+  <section class="panel full" id="dancerPanel" data-live>
     <h2>Dancer's pose <span class="help" style="margin:0 0 0 auto">Left teal, right orange</span></h2>
     <div class="spinBig">
       <div><span class="help">Holds, left raised</span><b id="dancerNL" style="color:var(--L)">0</b></div>
@@ -220,7 +265,7 @@ td.L{color:var(--L)} td.R{color:var(--R)}
     <div class="scroll" style="margin-top:10px;max-height:180px"><table><thead><tr><th>Time</th><th>Raised</th><th>Points to the sky</th><th>Held</th><th>Details</th></tr></thead><tbody id="dancerBody"></tbody></table></div>
   </section>
 
-  <section class="panel full" id="skyPanel">
+  <section class="panel full" id="skyPanel" data-live>
     <h2>Feet to sky <span class="help" style="margin:0 0 0 auto">Left teal, right orange</span></h2>
     <div class="spinBig">
       <div><span class="help">Times, both feet up</span><b id="skyN">0</b></div>
@@ -239,7 +284,17 @@ td.L{color:var(--L)} td.R{color:var(--R)}
     <div class="scroll" style="margin-top:10px;max-height:180px"><table><thead><tr><th>Time</th><th>Stage</th><th>Held</th><th>Details</th></tr></thead><tbody id="skyBody"></tbody></table></div>
   </section>
 
-  <section class="panel full" id="hopPanel">
+  <section class="panel full" id="phasePanel" data-live>
+    <h2>Pose phases and music level <span class="help" style="margin:0 0 0 auto">Left teal, right orange</span></h2>
+    <div class="phRow" style="--c:#8fd8ff"><div class="phName">Feet to sky</div><div><div class="phChips" id="phChips_sky"><span>Phase 1 · starting</span><span>Phase 2 · rising</span><span>Phase 3 · both soles up</span></div><div class="phBar"><div class="phFill" id="phFill_sky"></div></div></div><div class="phPct" id="phPct_sky">0%</div></div>
+    <div class="phRow" style="--c:#f2c94c"><div class="phName">Dancer's pose</div><div><div class="phChips" id="phChips_dancer"><span>Phase 1 · starting</span><span>Phase 2 · rising</span><span>Phase 3 · sole up</span></div><div class="phBar"><div class="phFill" id="phFill_dancer"></div></div></div><div class="phPct" id="phPct_dancer">0%</div></div>
+    <div class="kv" id="phLive" style="grid-template-columns:repeat(4,auto);justify-content:start"></div>
+    <canvas id="phaseCv" class="small"></canvas>
+    <div class="legend"><span>Music level over time: <b style="color:#8fd8ff">feet to sky</b>, <b style="color:#f2c94c">dancer's pose</b>. 0% at the start line, 100% at the full pose.</span></div>
+    <p class="help" style="margin:8px 0 0"><b>Feet to sky</b> starts when one foot's toes are up <span class="t-phSkyPitch">30</span>° or more (pitch) for <span class="t-phSkyStartS">0.4</span> s while the other foot is flat. Phase 2 once that foot's flip passes <span class="t-phSkyP2">60</span>°; phase 3 once both feet pass <span class="t-phFullFlip">150</span>° for <span class="t-phSkyHoldS">0.8</span> s. The level is half from each foot, each rising from <span class="t-phSkyFrom">30</span>° to <span class="t-phFullFlip">150</span>°. <b>Dancer's pose</b> starts when one foot's toes are down <span class="t-phDancerPitch">45</span>° or more for <span class="t-phDancerStartS">0.3</span> s while the other stands flat and still. Phase 2 past <span class="t-phDancerP2">90</span>° flip, phase 3 past <span class="t-phFullFlip">150</span>° for <span class="t-phDancerHoldS">0.5</span> s. Its level is the raised foot's flip from <span class="t-phDancerFrom">45</span>° to <span class="t-phFullFlip">150</span>°. Both end when the feet are back within <span class="t-phEndFlip">20</span>° of rest for <span class="t-phEndS">0.5</span> s. All angles are from each shoe's resting angle. With sound on, the pose's sound gets louder and faster as the level rises (an empty slot plays a tone that rises in pitch).</p>
+  </section>
+
+  <section class="panel full" id="hopPanel" data-live>
     <h2>Stomp and jump <span class="help" style="margin:0 0 0 auto">Left teal, right orange</span></h2>
     <div class="spinBig">
       <div><span class="help">Stomps left</span><b id="stompNL" style="color:var(--L)">0</b></div>
@@ -312,13 +367,13 @@ td.L{color:var(--L)} td.R{color:var(--R)}
     <h2>Calibration</h2>
     <div class="row">
       <button id="resetBtn">Reset counts</button>
-      <button id="calBtn">Calibrate for someone else: stand 3 s, then walk 10 steps</button>
+      <button id="calBtn">Calibrate for someone else: open the Calibrate tab</button>
     </div>
     <div id="calText">Using Vinay's calibration: swing line 150 °/s on both shoes, landing at least 1.3 g.</div>
     <p class="help">Vinay does not need to calibrate. For another wearer, connect both shoes and press Calibrate. It learns that person's swing from 10 steps, then fixes the new lines in the thresholds below.</p>
   </section>
 
-  <section class="panel full">
+  <section class="panel full" data-live>
     <h2>Gyro and steps <span class="help" id="graphRange" style="margin:0 0 0 auto"></span></h2>
     <canvas id="gyroCv"></canvas>
     <div class="legend"><span>Solid: gyro °/s. Dashed: that shoe's swing line. ▼ walking step. ▽ small step. Left row on top, right underneath.</span></div>
@@ -331,10 +386,10 @@ td.L{color:var(--L)} td.R{color:var(--R)}
     <p class="help" style="margin:0 0 10px">Defaults come from Vinay's walks across a concrete room. The running values are best guesses until he runs in a log. A change applies right away.</p>
     <div class="fields" id="fields"></div>
     <label class="help" style="display:block;margin-top:10px"><input type="checkbox" id="f_learn"> Keep learning: let each swing line follow the wearer's last 10 swings instead of staying fixed</label>
-    <div class="row" style="margin-top:12px"><button id="resetT">Back to Vinay's values</button></div>
+    <div class="row" style="margin-top:12px"><button id="resetT">Back to the Default profile (Vinay's values)</button></div>
   </section>
 
-  <section class="panel full">
+  <section class="panel full" data-live>
     <h2>Steps <span class="help" id="stepTotal" style="margin:0"></span></h2>
     <div class="scroll"><table><thead><tr><th>Time</th><th>Shoe</th><th>Kind</th><th>Why</th></tr></thead><tbody id="stepBody"></tbody></table></div>
     <div class="row" style="margin-top:10px">
@@ -355,9 +410,63 @@ td.L{color:var(--L)} td.R{color:var(--R)}
     <div class="slots" id="slots"></div>
   </section>
 </main>
+<main id="calView" hidden>
+  <section class="panel">
+    <h2>Record a new profile</h2>
+    <div class="profRow" style="margin-bottom:12px">
+      <label>Profile name<input type="text" id="calName" placeholder="Try 1"></label>
+      <label>Shoe placement<input type="text" id="calNote" placeholder="e.g. clip on the outside of the laces, gyro upright"></label>
+      <button id="calGo" class="primary" style="font-size:16px;padding:9px 22px">Start recording</button>
+      <button id="calSave">Save log</button>
+      <label style="flex-direction:row;align-items:center;gap:6px"><input type="checkbox" id="calAutoSave" checked> Save the log when calibration finishes</label>
+    </div>
+    <div class="calHead"><div class="calSay" id="calSay">Stand still 3 s, then walk 10 s</div></div>
+    <div class="calBar"><div class="fill" id="calFill"></div><div class="seg1">Stand still · 3 s</div><div class="seg2">Walk at your normal pace · 10 s</div></div>
+    <p class="help" id="calHelp">Connect both shoes, then press Start. Moving in the first 3 seconds starts the count again.</p>
+    <canvas id="calCv"></canvas>
+    <div class="legend"><span><i style="display:inline-block;width:14px;height:3px;background:var(--L);vertical-align:middle"></i> Left gyro °/s</span><span><i style="display:inline-block;width:14px;height:3px;background:var(--R);vertical-align:middle"></i> Right gyro °/s</span><span>▼ each walking step</span></div>
+  </section>
+  <section class="calGrid" id="calResults" hidden>
+    <div class="panel">
+      <h2>Walk measured</h2>
+      <table><thead><tr><th></th><th>This try</th><th>Default</th></tr></thead><tbody id="calWalkRows"></tbody></table>
+    </div>
+    <div class="panel">
+      <h2>Thresholds for this profile <span class="help" style="margin:0 0 0 auto">Applied to the Steps tab</span></h2>
+      <table><thead><tr><th></th><th>Default</th><th>This try</th></tr></thead><tbody id="calTRows"></tbody></table>
+      <p class="help">Run, jump and stomp are scaled from your walk using Vinay's walk-to-run and walk-to-jump ratios. They are estimates until you try them.</p>
+      <div class="row" style="margin-top:10px"><button id="calToSteps" class="primary">Go to Steps and move</button><button id="calUndo">Back to the Default profile</button></div>
+    </div>
+  </section>
+  <section class="panel" id="testPanelCal" hidden>
+    <h2>Test every action <span class="help" id="testInfo" style="margin:0 0 0 auto"></span></h2>
+    <p class="help" style="margin:0">Counted for this profile since it was calibrated. Each action turns green once it has been seen.</p>
+    <div class="testGrid" id="testGrid"></div>
+    <div class="row" style="margin-top:10px"><button id="testRestart" class="small">Start the test over</button></div>
+  </section>
+  <section class="panel">
+    <h2>Test this profile live <span class="help" id="liveProfInfo" style="margin:0 0 0 auto"></span></h2>
+    <p class="help" style="margin:0">The same views as the Steps tab, using this profile's thresholds. Do each action and watch what lights up.</p>
+  </section>
+  <div id="calLive" class="calLive"></div>
+  <section class="panel">
+    <h2>Profiles <span class="help" style="margin:0 0 0 auto">Switch between tries, rename them, or note where the device sat</span></h2>
+    <div class="profRow">
+      <label>Profile<select id="profSel"></select></label>
+      <label>Name<input type="text" id="profName" placeholder="Try 1"></label>
+      <label>Shoe placement<input type="text" id="profNote" placeholder="e.g. clip on the outside of the laces, gyro upright"></label>
+      <button id="profDel" class="small">Delete this profile</button>
+    </div>
+    <p class="help" id="profInfo"></p>
+  </section>
+  <section class="panel">
+    <h2>All profiles</h2>
+    <div class="scroll" style="max-height:none"><table class="cmp"><thead id="cmpHead"></thead><tbody id="cmpRows"></tbody></table></div>
+  </section>
+</main>
 <script src="stepcounter.js"></script>
 <script>
-const { StepCounter, SpinTracker, DancerTracker, HopStompTracker, SkyTracker, ForwardPairs, DEFAULTS, parseLog, median, classify, decideGait } = window.Steps;
+const { StepCounter, SpinTracker, DancerTracker, HopStompTracker, SkyTracker, ForwardPairs, PosePhases, DEFAULTS, parseLog, median, classify, decideGait } = window.Steps;
 const SERVICE_UUID = '7b1e0001-5d2c-4c3b-9a41-50a1c5717e00';
 const DATA_UUID    = '7b1e0002-5d2c-4c3b-9a41-50a1c5717e00';
 const BLE_NAME = {L:'MusicShoe-L', R:'MusicShoe-R'};
@@ -423,7 +532,24 @@ const FIELDS = [
   ['skyWaitMs', 100, 'ms', 'feet to sky: second foot within', 'After the first foot stops rising, the second has this long to start, or it is not feet to sky.'],
   ['sideWithinMs', 100, 'ms', 'side steps within', 'Two side steps further apart than this are not side stepping.'],
   ['strideEndG', 0.5, 'g', 'stride ends at landing', 'A landing this hard ends the stride at the next short gyro dip. Vinay lands at 6.8-12 g running, about 3 g walking.'],
-  ['runCapShare', 0.05, '', 'longest swing vs stride', 'A swing never lasts longer than this share of the same foot\'s recent stride.']
+  ['runCapShare', 0.05, '', 'longest swing vs stride', 'A swing never lasts longer than this share of the same foot\'s recent stride.'],
+  ['phSkyPitch', 5, '°', 'feet to sky starts at pitch', 'One foot\'s toes up this far (from rest) starts feet to sky, with the other foot flat.'],
+  ['phSkyStartMs', 50, 'ms', 'feet to sky start held', 'The toes stay up this long first. Walking heel strikes only reach about 20°.'],
+  ['phSkyP2', 5, '°', 'feet to sky phase 2 flip', 'Phase 2 once the leading foot\'s flip passes this.'],
+  ['phSkyFrom', 5, '°', 'feet to sky level from', 'The feet to sky music level is 0% at this flip.'],
+  ['phDancerPitch', 5, '°', 'dancer\'s pose starts at pitch', 'One foot\'s toes down this far (from rest) starts dancer\'s pose. Walking push-off reaches 32-43°.'],
+  ['phDancerStartMs', 50, 'ms', 'dancer\'s pose start held', 'The toes stay down this long first, with the other foot flat and still.'],
+  ['phDancerP2', 5, '°', 'dancer\'s pose phase 2 flip', 'Phase 2 once the raised foot\'s flip passes this.'],
+  ['phDancerFrom', 5, '°', 'dancer\'s pose level from', 'The dancer\'s pose music level is 0% at this flip.'],
+  ['phFullFlip', 5, '°', 'pose phase 3 flip', 'Phase 3 and 100% level: flip at or past this. 180 is the sole straight up.'],
+  ['phSkyHoldMs', 50, 'ms', 'feet to sky phase 3 held', 'Both feet past the phase 3 flip this long.'],
+  ['phDancerHoldMs', 50, 'ms', 'dancer\'s pose phase 3 held', 'The raised foot past the phase 3 flip this long.'],
+  ['phStandFlip', 5, '°', 'other foot flat within', 'The other foot counts as flat within this of its resting flip.'],
+  ['phStandGyro', 10, '°/s', 'other foot still under', 'The other foot\'s average rotation over 0.3 s stays under this.'],
+  ['phEndFlip', 5, '°', 'pose ends within', 'The pose ends when its feet are back within this of rest...'],
+  ['phEndMs', 50, 'ms', 'pose ends after', '...for this long.'],
+  ['phPitchSignL', 2, '', 'left pitch sign', '1, or -1 if the left shoe reads toes up as negative pitch in this placement.'],
+  ['phPitchSignR', 2, '', 'right pitch sign', '1, or -1 if the right shoe reads toes up as negative pitch.'],
 ];
 
 let T = Object.assign({}, DEFAULTS);
@@ -438,6 +564,7 @@ let spinTrackers = {};
 let dancer = null;
 let hopper = null, hopEvents = [];
 let sky = null;
+let poses = null;
 let gaitSegs = [];
 let nowInfo = {gait: 'off', dancer: {state: 'none'}, sky: {stage: 0}};
 let shoeStompFirst = {L:null, R:null}, shoeStomps = {L:0, R:0}, lastEvents = {L:null, R:null};
@@ -478,7 +605,7 @@ function onThreshold(){
   clearTimeout(thresholdLogTimer);
   thresholdLogTimer = setTimeout(() => { if (mode === 'live') logApp('thresholds changed: ' + thresholdText()); }, 800);
   if (mode === 'replay' && replayText) runReplay(replayName, replayText);
-  else { for (const f of FEET){ if (counters[f]) Object.assign(counters[f].T, T); if (spinTrackers[f]) Object.assign(spinTrackers[f].T, T); } if (dancer) Object.assign(dancer.T, T); if (hopper) Object.assign(hopper.T, T); if (sky) Object.assign(sky.T, T); render(); }
+  else { for (const f of FEET){ if (counters[f]) Object.assign(counters[f].T, T); if (spinTrackers[f]) Object.assign(spinTrackers[f].T, T); } if (dancer) Object.assign(dancer.T, T); if (hopper) Object.assign(hopper.T, T); if (sky) Object.assign(sky.T, T); if (poses) Object.assign(poses.T, T); render(); }
 }
 
 function newCounters(){
@@ -499,6 +626,7 @@ function newCounters(){
   shoeSpinFirst = {L:null, R:null}; shoeSpins = {L:null, R:null};
   dancer = new DancerTracker(T, onDancer);
   sky = new SkyTracker(T, onSky);
+  poses = new PosePhases(T);
   // One foot up and the other down looks the same in both moves; once feet to sky has begun, it owns that.
   dancer.block = () => sky.stage > 0;
   gaitSegs = [];
@@ -618,11 +746,6 @@ function onNewStep(s){
     const at = ((liveT0 - logT0 + s.t) / 1000).toFixed(2);
     logEvent(s.foot, `${NAME[s.foot]} step #${n} (${kindText(s)}, started ${at} s): ${s.why}`);
   }
-  if (cal && cal.phase === 'walk'){
-    const n = steps.filter(s => s.t >= cal.walkFrom).length;
-    if (n >= 10 && FEET.every(f => counters[f].peaks.length >= 3)) finishCal();
-    else $('calText').textContent = `Walk… ${n} of 10 steps.`;
-  }
   scheduleDraw();
 }
 
@@ -643,7 +766,7 @@ function runReplay(name, text){
   cal = null;
   newCounters();
   for (const [f, s] of FEET.flatMap(f => rows[f].map(s => [f, s])).sort((a, b) => a[1].t - b[1].t)){
-    counters[f].push(s); trackSpin(f, s); dancer.push(f, s); hopper.push(f, s); sky.push(f, s);
+    counters[f].push(s); trackSpin(f, s); dancer.push(f, s); hopper.push(f, s); sky.push(f, s); poses.push(f, s);
   }
   for (const f of FEET) counters[f].flush();
   hopper.flush();
@@ -716,14 +839,15 @@ function thresholdText(){
 }
 function saveLog(){
   if (!logLines.length){ setStatus('Nothing to save yet. Connect the shoes first.'); return; }
-  const head = {t: performance.now(), foot: null, text: 'app thresholds at save: ' + thresholdText()};
+  const head = {t: performance.now(), foot: null, text: `app profile "${activeProfile().name}"${activeProfile().note ? ' (placement: ' + activeProfile().note + ')' : ''}, thresholds at save: ` + thresholdText()};
   const blob = new Blob([logLines.concat([head]).map(fmtLine).join('\n')], {type: 'text/plain'});
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
-  a.download = `step-log-${new Date().toISOString().replace(/[:.]/g, '-')}.txt`;
+  a.download = `step-log-${activeProfile().name.replace(/[^a-z0-9]+/gi, '-')}-${new Date().toISOString().replace(/[:.]/g, '-')}.txt`;
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-  setStatus(`Saved ${logLines.length} lines.`);
+  setStatus(`Saved ${logLines.length} lines as ${a.download}.`);
+  return a.download;
 }
 
 function ingest(foot, d){
@@ -737,12 +861,13 @@ function ingest(foot, d){
   while (samples[foot].length && samples[foot][0].t < s.t - LIVE_WINDOW - 2000) samples[foot].shift();
   if (shoeFirst[foot] === null) shoeFirst[foot] = d.steps;
   shoeCount[foot] = (d.steps - shoeFirst[foot] + 65536) % 65536;
-  if (cal && cal.phase === 'still') calStill(foot, s);
+  if (cal) calTick(foot, s);
   counters[foot].push(s);
   trackSpin(foot, s);
   if (dancer) dancer.push(foot, s);
   if (hopper) hopper.push(foot, s);
   if (sky) sky.push(foot, s);
+  if (poses) poses.push(foot, s);
   if (Number.isFinite(s.events)){
     if (lastEvents[foot] !== null && s.events !== lastEvents[foot] && s.event === 1) shoeStomps[foot]++;
     lastEvents[foot] = s.events;
@@ -766,7 +891,7 @@ async function connect(id){
     return;
   }
   try{
-    const foot = /-R$/.test(dev.name || '') ? 'R' : /-L$/.test(dev.name || '') ? 'L' : id;
+    const foot = /-R2?$/.test(dev.name || '') ? 'R' : /-L2?$/.test(dev.name || '') ? 'L' : id;   // MusicShoe-L / -L2, -R / -R2
     let ch = null, busy = false;
     const onData = e => {
       const v = e.target.value;
@@ -820,50 +945,319 @@ setInterval(() => {
   if (mode === 'live') scheduleDraw();
 }, 500);
 
-// ---------- calibration ----------
-function startCal(){
-  const now = performance.now();
-  const live = FEET.filter(f => now - lastPacket[f] < 1000);
-  if (mode !== 'live' || !live.length){ $('calText').textContent = 'Connect the shoes first. Calibration needs live data.'; return; }
-  cal = {phase:'still', since:null, buf:{L:[], R:[]}};
-  $('calText').textContent = 'Stand still…';
-  logApp('calibration started: stand still 3 s, then walk 10 steps');
+// ---------- calibration (Calibrate tab) ----------
+// Stand still 3 s, walk 10 s by the clock. From that walk, each foot's swing,
+// landing and pace are compared with Vinay's walk, and the walk, run, jump and
+// stomp lines are scaled by the same ratios.
+const VINAY_WALK = {spm: 95, swingL: 420, swingR: 360, land: 3.0};
+const CAL_STILL_MS = 3000, CAL_WALK_MS = 10000, CAL_LATE_MS = 600;
+const CAL_SCALED = [
+  // key, which ratio scales it, label, unit, digits, min, max
+  ['heelG', 'land', 'Step landing at least', 'g', 2, 1.15, 2.0],
+  ['runSpm', 'cadence', 'Running from', 'steps/min', 0],
+  ['runExitSpm', 'cadence', 'Running until under', 'steps/min', 0],
+  ['sureRunSpm', 'cadence', 'Always running from', 'steps/min', 0],
+  ['runG', 'land', 'Running landings', 'g', 1],
+  ['runSwingL', 'swingL', 'Running swing, left', '°/s', 0],
+  ['runSwingR', 'swingR', 'Running swing, right', '°/s', 0],
+  ['strideEndG', 'land', 'Running stride ends at', 'g', 1],
+  ['landG', 'land', 'A landing', 'g', 1, 1.4],
+  ['jumpG', 'land', 'Jump landing', 'g', 1],
+  ['stompG', 'land', 'Stomp', 'g', 1],
+];
+const clampR = r => Math.min(1.5, Math.max(0.6, r));
+
+// Pure: from the counted steps and the walk window, the wearer's walk and new thresholds.
+function calibrationFrom(stepList, walkFrom, walkTo, lines){
+  const feet = {};
+  for (const f of FEET){
+    const w = stepList.filter(x => x.foot === f && x.kind === 'walk' && x.t >= walkFrom && x.t <= walkTo).sort((a, b) => a.t - b.t);
+    const strides = [];
+    for (let i = 1; i < w.length; i++){ const d = w[i].t - w[i - 1].t; if (d > 300 && d < 2500) strides.push(d); }
+    feet[f] = {n: w.length, swing: w.length ? median(w.map(x => x.peak)) : null, land: w.length ? median(w.map(x => x.hit)) : null,
+               spm: strides.length ? 120000 / median(strides) : null};
+  }
+  const short = FEET.filter(f => feet[f].n < 3);
+  if (short.length) return {ok: false, feet, why: `Not enough walking steps (${FEET.map(f => NAME[f].toLowerCase() + ' ' + feet[f].n).join(', ')}; need 3 on each foot). Walk a little faster and try again.`};
+  const spms = FEET.map(f => feet[f].spm).filter(Number.isFinite);
+  const spm = spms.length ? spms.reduce((a, b) => a + b) / spms.length : VINAY_WALK.spm;
+  const ratios = {
+    swingL: clampR(feet.L.swing / VINAY_WALK.swingL),
+    swingR: clampR(feet.R.swing / VINAY_WALK.swingR),
+    land: clampR(((feet.L.land + feet.R.land) / 2) / VINAY_WALK.land),
+    cadence: clampR(spm / VINAY_WALK.spm),
+  };
+  const T2 = {};
+  for (const [key, r, , , dig, lo, hi] of CAL_SCALED){
+    let v = DEFAULTS[key] * ratios[r];
+    if (lo != null) v = Math.max(lo, v);
+    if (hi != null) v = Math.min(hi, v);
+    T2[key] = +v.toFixed(dig);
+  }
+  if (lines){ T2.startLineL = lines.L; T2.startLineR = lines.R; }
+  return {ok: true, feet, spm, ratios, T: T2};
 }
 
-function calStill(foot, s){
-  if (s.gyro > 60 || Math.abs(s.g - 1) > 0.25){
-    cal.since = null; cal.buf = {L:[], R:[]};
-    $('calText').textContent = 'Moved. Stand still for 3 seconds…';
+function calProfName(){ const p = cal && profiles.find(x => x.id === cal.profile); return `Recording "${p ? p.name : ''}"`; }
+function setCalSay(text, cls){ $('calSay').textContent = text; $('calSay').className = 'calSay ' + (cls || ''); }
+
+// The Steps tab's live views move into the Calibrate tab while it is open,
+// so the same panels (and their drawing code) show there; they move back after.
+let livePanels = null;
+function moveLivePanels(toCal){
+  if (!livePanels) livePanels = [...document.querySelectorAll('#stepsView [data-live]')].map(el => {
+    const mark = document.createComment('live panel'); el.parentNode.insertBefore(mark, el); return {el, mark};
+  });
+  for (const {el, mark} of livePanels){
+    if (toCal) $('calLive').appendChild(el);
+    else mark.parentNode.insertBefore(el, mark.nextSibling);
+  }
+}
+function showTab(name){
+  moveLivePanels(name === 'cal');
+  $('stepsView').hidden = name !== 'steps';
+  $('calView').hidden = name !== 'cal';
+  $('tabSteps').classList.toggle('on', name === 'steps');
+  $('tabCal').classList.toggle('on', name === 'cal');
+  scheduleDraw();
+}
+
+function startCal(){
+  if (cal && cal.phase !== 'done'){ return; }
+  const now = performance.now();
+  const missing = FEET.filter(f => now - lastPacket[f] >= 1000);
+  if (mode !== 'live' || missing.length){
+    setCalSay('Connect both shoes first', 'bad');
+    $('calHelp').textContent = `No live data from the ${missing.map(f => NAME[f].toLowerCase()).join(' and ')} shoe. Use the Connect buttons at the top.`;
     return;
   }
-  if (cal.since === null) cal.since = s.t;
-  cal.buf[foot].push(s);
-  const left = 3000 - (s.t - cal.since);
-  if (left > 0){ $('calText').textContent = `Stand still… ${(left / 1000).toFixed(1)} s`; return; }
-  for (const f of FEET){
-    const c = counters[f];
-    c.setNoise(cal.buf[f]);
-    c.peaks = []; c.hits = []; c.lifts = [];
-    c.calibrating = true;
+  const cur = activeProfile();
+  const prof = cur.id !== 'default' && !cur.result && !cur.test ? cur : newProfile();
+  const typed = $('calName').value.trim();
+  if (typed) prof.name = typed;
+  if ($('calNote').value.trim()) prof.note = $('calNote').value.trim();
+  saveProfiles(); renderProfiles();
+  cal = {phase: 'still', since: null, buf: {L: [], R: []}, t0: null, walkFrom: null, profile: activeProfile().id};
+  $('calResults').hidden = true;
+  $('calGo').textContent = 'Recording…';
+  $('calName').value = ''; $('calNote').value = '';
+  setCalSay(`Recording "${prof.name}": stand still…`, 'still');
+  $('calHelp').textContent = 'Feet flat, weight on both. Moving starts the 3 seconds again.';
+  logApp(`calibration started for profile "${activeProfile().name}": stand still 3 s, then walk 10 s`);
+  scheduleDraw();
+}
+
+function calTick(foot, s){
+  if (!cal || cal.phase === 'done') return;
+  if (cal.phase === 'still'){
+    if (s.gyro > 60 || Math.abs(s.g - 1) > 0.25){
+      if (cal.since !== null) setCalSay(`${calProfName()}: moved — stand still again`, 'bad');
+      cal.since = null; cal.buf = {L: [], R: []};
+      return;
+    }
+    if (cal.since === null){ cal.since = s.t; setCalSay(`${calProfName()}: stand still…`, 'still'); }
+    cal.buf[foot].push(s);
+    if (s.t - cal.since < CAL_STILL_MS) return;
+    for (const f of FEET){
+      const c = counters[f];
+      c.setNoise(cal.buf[f]);
+      c.peaks = []; c.hits = []; c.lifts = [];
+      c.calibrating = true;
+    }
+    cal.phase = 'walk';
+    cal.walkFrom = s.t;
+    setCalSay(`${calProfName()}: walk at your normal pace`, 'walk');
+    $('calHelp').textContent = 'Keep walking until the bar is full.';
+    return;
   }
-  cal.phase = 'walk';
-  cal.walkFrom = s.t;
-  $('calText').textContent = 'Now walk 10 steps at your normal pace.';
+  if (cal.phase === 'walk' && s.t >= cal.walkFrom + CAL_WALK_MS + CAL_LATE_MS) finishCal();
 }
 
 function finishCal(){
-  const parts = FEET.map(f => {
-    const c = counters[f];
-    const line = Math.round(c.learnedLine() || c.line());
-    c.calibrating = false;
-    $('f_startLine' + f).value = line;
-    return `${NAME[f]}: swing line ${line} °/s (usual swing ${Math.round(c.typicalPeak())} °/s)`;
-  });
+  const walkTo = cal.walkFrom + CAL_WALK_MS;
+  const lines = {};
+  for (const f of FEET){ const c = counters[f]; lines[f] = Math.round(c.learnedLine() || c.line()); c.calibrating = false; }
+  const res = calibrationFrom(steps, cal.walkFrom, walkTo, lines);
+  cal.phase = 'done';
+  cal.result = res;
+  $('calGo').textContent = 'Start recording';
+  if (!res.ok){
+    for (const f of FEET){ counters[f].peaks = []; Object.assign(counters[f].T, T); }
+    setCalSay('Try again', 'bad');
+    $('calHelp').textContent = res.why + ' Nothing was changed.';
+    logApp('calibration failed: ' + res.why);
+    scheduleDraw();
+    return;
+  }
+  const prof = profiles.find(p => p.id === cal.profile);
+  if (prof){
+    prof.result = {feet: res.feet, spm: res.spm, ratios: res.ratios, T: res.T};
+    prof.T = res.T;
+    prof.calibratedAt = new Date().toISOString();
+    prof.test = {base: currentTileCounts(), counts: {}};
+    saveProfiles();
+  }
+  for (const [k, v] of Object.entries(res.T)) $('f_' + k).value = v;
+  onThreshold();
+  showCalResults(res);
+  renderProfiles();
+  setCalSay(`"${prof ? prof.name : ''}" is calibrated`, 'done');
+  let saved = '';
+  if ($('calAutoSave').checked) saved = saveLog() || '';
+  $('calHelp').textContent = (saved ? `Log saved as ${saved}. ` : '') + 'Its thresholds are applied. Scroll down to test every action live.';
+  $('calText').textContent = `Profile "${prof ? prof.name : ''}" calibrated: swing lines ${res.T.startLineL} / ${res.T.startLineR} °/s, landing at least ${res.T.heelG} g.`;
+  logApp(`calibrated profile "${prof ? prof.name : ''}": ` + Object.entries(res.T).map(([k, v]) => `${k} ${v}`).join(', '));
+  scheduleDraw();
+}
+
+function showCalResults(res){
+  const fmt = (v, d) => v == null || !Number.isFinite(v) ? '–' : v.toFixed(d);
+  const F = res.feet;
+  $('calWalkRows').innerHTML = [
+    ['Steps per minute', fmt(res.spm, 0), VINAY_WALK.spm],
+    ['Walking steps (L / R)', `${F.L.n} / ${F.R.n}`, ''],
+    ['Swing, left', fmt(F.L.swing, 0) + ' °/s', VINAY_WALK.swingL + ' °/s'],
+    ['Swing, right', fmt(F.R.swing, 0) + ' °/s', VINAY_WALK.swingR + ' °/s'],
+    ['Landing (L / R)', `${fmt(F.L.land, 1)} / ${fmt(F.R.land, 1)} g`, VINAY_WALK.land.toFixed(1) + ' g'],
+  ].map(([a, b, c]) => `<tr><td>${a}</td><td><b>${b}</b></td><td>${c}</td></tr>`).join('');
+  const rows = [['Swing line, left', DEFAULTS.startLineL, res.T.startLineL, '°/s'], ['Swing line, right', DEFAULTS.startLineR, res.T.startLineR, '°/s']]
+    .concat(CAL_SCALED.map(([k, , label, unit]) => [label, DEFAULTS[k], res.T[k], unit]));
+  $('calTRows').innerHTML = rows.map(([label, v0, v1, unit]) =>
+    `<tr><td>${label}</td><td>${v0} ${unit}</td><td class="${v1 > v0 ? 'up' : v1 < v0 ? 'down' : ''}"><b>${v1}</b> ${unit}</td></tr>`).join('');
+  $('calResults').hidden = false;
+}
+
+function resetCalView(){
+  if (cal && cal.phase !== 'done') for (const f of FEET) if (counters[f]) counters[f].calibrating = false;
   cal = null;
-  T = readT();
-  for (const f of FEET) Object.assign(counters[f].T, T);
-  $('calText').textContent = 'Calibrated and fixed. ' + parts.join('. ') + '. "Back to Vinay\'s values" undoes it.';
-  logApp('calibrated: ' + parts.join('; '));
+  $('calResults').hidden = true;
+  $('calGo').textContent = 'Start recording';
+  setCalSay('Stand still 3 s, then walk 10 s', '');
+  $('calHelp').textContent = 'Type a profile name and press Start recording to calibrate a new profile.';
+}
+
+// ---------- profiles ----------
+// Each calibration try is its own profile, so shoe placements can be compared.
+// "Default" is Vinay's values and is never changed. Saved in this browser.
+let profiles = soundLoad('profiles', []);
+let activeId = soundLoad('activeProfile', 'default');
+const DEFAULT_PROFILE = {id: 'default', name: 'Default (Vinay)', note: '', T: null, result: null, test: null};
+const activeProfile = () => profiles.find(p => p.id === activeId) || DEFAULT_PROFILE;
+function saveProfiles(){ soundSave('profiles', profiles); soundSave('activeProfile', activeId); }
+function nextTryName(){
+  let n = profiles.length + 1;
+  while (profiles.some(p => p.name === 'Try ' + n)) n++;
+  return 'Try ' + n;
+}
+function newProfile(){
+  const p = {id: 'p' + Date.now().toString(36), name: nextTryName(), note: '', created: new Date().toISOString(), T: null, result: null, test: null};
+  profiles.push(p);
+  selectProfile(p.id);
+  logApp(`new profile "${p.name}"`);
+  return p;
+}
+function selectProfile(id){
+  if (cal && cal.phase !== 'done') resetCalView();
+  activeId = profiles.some(p => p.id === id) ? id : 'default';
+  saveProfiles();
+  const p = activeProfile();
+  for (const [key] of FIELDS) $('f_' + key).value = p.T && key in p.T ? p.T[key] : DEFAULTS[key];
+  onThreshold();
+  cal = null;
+  $('calGo').textContent = 'Start recording';
+  $('calName').placeholder = nextTryName();
+  $('liveProfInfo').textContent = 'Profile: ' + p.name;
+  if (p.result){ showCalResults(p.result); setCalSay(`${p.name} is calibrated`, 'done'); $('calHelp').textContent = 'Its thresholds are applied. Test the actions below, or calibrate again to redo it.'; }
+  else { $('calResults').hidden = true; setCalSay(p.id === 'default' ? 'Default values (Vinay)' : 'Stand still 3 s, then walk 10 s', ''); $('calHelp').textContent = p.id === 'default' ? 'Type a profile name and press Start recording to make a profile for this placement.' : 'Connect both shoes, then press Start. Moving in the first 3 seconds starts the count again.'; }
+  $('calText').textContent = p.id === 'default' ? "Using Vinay's calibration: swing line 150 °/s on both shoes, landing at least 1.3 g." : `Profile "${p.name}"${p.result ? ' is calibrated' : ' is not calibrated yet'}.`;
+  logApp(`profile "${p.name}" selected` + (p.note ? ` (placement: ${p.note})` : ''));
+  renderProfiles();
+}
+function currentTileCounts(){
+  const t = movementTiles();
+  return Object.fromEntries(MOVE_UI.map(m => [m.key, t[m.key].ct]));
+}
+let profSaveTimer = null;
+function trackProfileTest(tiles){
+  const p = activeProfile();
+  if (!p.test || (cal && cal.phase !== 'done')) return;
+  let changed = false;
+  for (const m of MOVE_UI){
+    const now = tiles[m.key].ct;
+    if (now < (p.test.base[m.key] || 0)) p.test.base[m.key] = now;   // counts were reset
+    const d = now - (p.test.base[m.key] || 0);
+    if (d > 0){ p.test.counts[m.key] = (p.test.counts[m.key] || 0) + d; p.test.base[m.key] = now; changed = true; }
+  }
+  if (changed){ clearTimeout(profSaveTimer); profSaveTimer = setTimeout(saveProfiles, 500); renderTest(); renderCompare(); }
+}
+function renderTest(){
+  const p = activeProfile();
+  $('testPanelCal').hidden = !p.test;
+  if (!p.test) return;
+  const done = MOVE_UI.filter(m => p.test.counts[m.key] > 0).length;
+  $('testInfo').textContent = `${p.name}: ${done} of ${MOVE_UI.length} actions seen`;
+  $('testGrid').innerHTML = MOVE_UI.map(m => { const n = p.test.counts[m.key] || 0; return `<div class="testCell ${n ? 'ok' : ''}"><span>${m.name}</span><b>${n}</b></div>`; }).join('');
+}
+function renderCompare(){
+  const all = [DEFAULT_PROFILE].concat(profiles);
+  const fmt = (v, d) => v == null || !Number.isFinite(v) ? '–' : (+v).toFixed(d);
+  const esc = t => String(t).replace(/</g, '&lt;');
+  $('cmpHead').innerHTML = '<tr><th>Profile</th><th>Placement</th><th>Pace</th><th>Swing L / R</th><th>Landing L / R</th><th>Step land</th><th>Run from</th><th>Jump</th><th>Stomp</th>' + MOVE_UI.map(m => `<th>${m.name}</th>`).join('') + '</tr>';
+  $('cmpRows').innerHTML = all.map(p => {
+    const r = p.result, T2 = p.T || DEFAULTS, cur = p.id === activeId;
+    const walk = p.id === 'default' ? [VINAY_WALK.spm, `${VINAY_WALK.swingL} / ${VINAY_WALK.swingR}`, `${VINAY_WALK.land} / ${VINAY_WALK.land}`]
+      : r ? [fmt(r.spm, 0), `${fmt(r.feet.L.swing, 0)} / ${fmt(r.feet.R.swing, 0)}`, `${fmt(r.feet.L.land, 1)} / ${fmt(r.feet.R.land, 1)}`] : ['not calibrated', '', ''];
+    const tests = MOVE_UI.map(m => `<td>${p.test ? (p.test.counts[m.key] || 0) : '–'}</td>`).join('');
+    return `<tr style="${cur ? 'background:#20242e' : ''}"><td><b>${esc(p.name)}</b>${cur ? ' ●' : ''}</td><td>${esc(p.note || '')}</td><td>${walk[0]}</td><td>${walk[1]}</td><td>${walk[2]}</td><td>${T2.heelG} g</td><td>${T2.runSpm}</td><td>${T2.jumpG} g</td><td>${T2.stompG} g</td>${tests}</tr>`;
+  }).join('');
+}
+function renderProfiles(){
+  const p = activeProfile();
+  $('profSel').innerHTML = [DEFAULT_PROFILE].concat(profiles).map(x => `<option value="${x.id}" ${x.id === activeId ? 'selected' : ''}>${x.name.replace(/</g, '&lt;')}${x.result || x.id === 'default' ? '' : ' (not calibrated)'}</option>`).join('');
+  $('profName').value = p.id === 'default' ? '' : p.name;
+  $('profNote').value = p.note || '';
+  $('profName').disabled = $('profNote').disabled = $('profDel').disabled = p.id === 'default';
+  $('profBadge').textContent = 'Profile: ' + p.name;
+  $('profInfo').textContent = p.id === 'default' ? 'Default never changes. Type a name above and press Start recording to make a new one.'
+    : `Made ${new Date(p.created).toLocaleString()}` + (p.calibratedAt ? `, calibrated ${new Date(p.calibratedAt).toLocaleTimeString()}` : ', not calibrated yet');
+  renderTest();
+  renderCompare();
+}
+
+function drawCal(){
+  const cv = $('calCv');
+  if (!cv.getBoundingClientRect().width) return;
+  const {ctx, w, h} = fit(cv);
+  const total = CAL_STILL_MS + CAL_WALK_MS;
+  const nowT = mode === 'live' && liveT0 != null ? performance.now() - liveT0 : 0;
+  // time 0 of the chart = start of the 3 s still phase
+  let start = null, elapsed = 0;
+  if (cal && cal.walkFrom != null) start = cal.walkFrom - CAL_STILL_MS;
+  else if (cal && cal.since != null) start = cal.since;
+  if (start != null) elapsed = cal.phase === 'done' ? total : Math.min(total, nowT - start);
+  $('calFill').style.width = (100 * elapsed / total) + '%';
+  $('calFill').classList.toggle('walk', !!(cal && cal.walkFrom != null));
+  if (cal && cal.phase === 'still' && cal.since != null) setCalSay(`${calProfName()}: stand still… ${Math.max(0, (CAL_STILL_MS - elapsed) / 1000).toFixed(1)} s`, 'still');
+  if (cal && cal.phase === 'walk') setCalSay(`${calProfName()}: walk… ${Math.max(0, Math.ceil((total - elapsed) / 1000))} s`, 'walk');
+  const pad = {l: 42, r: 10, t: 10, b: 18};
+  const t0 = start == null ? 0 : start, t1 = t0 + total;
+  axes(ctx, w, h, 0, total, 0, 700, pad);
+  const X = t => pad.l + (t - t0) / total * (w - pad.l - pad.r);
+  const Y = v => pad.t + (1 - Math.min(v, 700) / 700) * (h - pad.t - pad.b);
+  ctx.save(); ctx.strokeStyle = '#3a4050'; ctx.setLineDash([4, 4]);
+  ctx.beginPath(); ctx.moveTo(X(t0 + CAL_STILL_MS), pad.t); ctx.lineTo(X(t0 + CAL_STILL_MS), h - pad.b); ctx.stroke(); ctx.restore();
+  if (start == null) return;
+  for (const f of FEET){
+    ctx.strokeStyle = COLOR[f]; ctx.lineWidth = 1.5; ctx.beginPath();
+    let on = false;
+    for (const p of samples[f]){
+      if (p.t < t0 || p.t > t1 || !Number.isFinite(p.gyro)) continue;
+      if (!on){ ctx.moveTo(X(p.t), Y(p.gyro)); on = true; } else ctx.lineTo(X(p.t), Y(p.gyro));
+    }
+    ctx.stroke();
+    ctx.fillStyle = COLOR[f]; ctx.font = 'bold 13px system-ui, sans-serif'; ctx.textAlign = 'center';
+    for (const st of steps) if (st.foot === f && st.kind === 'walk' && st.t >= t0 && st.t <= t1) ctx.fillText('▼', X(st.t), Y(Math.min(st.peak, 680)) - 4);
+  }
 }
 
 // ---------- drawing ----------
@@ -989,7 +1383,15 @@ function movement(){
   wasRunning = c.state === 'run';
   const sk = sky ? sky.now(nowRel) : {stage: 0};
   const dn = dancer ? dancer.now(nowRel) : {state: 'none'};
-  nowInfo = {gait: c.state, dancer: dn, sky: sk};
+  const pp = poses ? poses.now(nowRel) : null;
+  nowInfo = {gait: c.state, dancer: dn, sky: sk, pose: pp};
+  if (pp && pp.action){
+    const isSky = pp.action === 'sky', ft = pp.feet, deg = v => v === null ? '–' : Math.round(v) + '°';
+    const phaseName = ['', 'starting', 'rising', isSky ? 'both soles up' : 'sole up'][pp.phase];
+    return {cls: isSky ? 'sky' : 'dancer', sound: pp.action, level: pp.level,
+      text: `${isSky ? 'Feet to sky' : "Dancer's pose"}, phase ${pp.phase} of 3`,
+      why: `${phaseName.charAt(0).toUpperCase() + phaseName.slice(1)}, music level ${Math.round(100 * pp.level)}%. ${NAME[pp.lead]} foot leads. Flip left ${deg(ft.L.flip)}, right ${deg(ft.R.flip)}; pitch left ${deg(ft.L.pitch)}, right ${deg(ft.R.pitch)}.` + note};
+  }
   const skyMove = () => ({cls:'sky', sound:'sky', text:`Feet to sky, stage ${sk.stage} of 3`,
     why:(sk.stage === 3 ? `Both feet past ${T.skyFlip}° (left ${Math.round(sk.flipL)}°, right ${Math.round(sk.flipR)}°), held ${(sk.heldMs / 1000).toFixed(1)} s.`
       : `${skyStageText(sk.stage, sk.lead).replace(/^./, x => x.toUpperCase())} (left ${Math.round(sk.flipL)}°, right ${Math.round(sk.flipR)}°).`) + note});
@@ -1030,6 +1432,7 @@ function movement(){
 
 let lastMove = '';
 function render(){
+  if (!$('calView').hidden) drawCal();
   const m = movement();
   if (mode === 'live' && m.text !== lastMove && m.cls !== 'off') logEvent(null, `${m.text.toUpperCase()}: ${m.why}`);
   lastMove = m.text;
@@ -1064,10 +1467,12 @@ function render(){
   drawSpin();
   drawDancer();
   drawSky();
+  drawPhases();
   drawHops();
   drawAll();
   drawUsb();
   updateSound(m);
+  soundLevel(m);
 }
 
 // ---------- all movements ----------
@@ -1162,6 +1567,7 @@ function drawAll(){
     $('ct_' + m.key).textContent = t.ct;
     $('sub_' + m.key).textContent = t.sub;
   }
+  trackProfileTest(tiles);
   drawTimeline();
 }
 function drawTimeline(){
@@ -1222,6 +1628,25 @@ function drawTimeline(){
   ctx.textBaseline = 'alphabetic';
 }
 
+function drawPhases(){
+  if (!poses) return;
+  const pp = mode === 'live' && liveT0 != null ? poses.now(performance.now() - liveT0) : poses.now(Infinity);
+  for (const key of ['sky', 'dancer']){
+    const on = pp.action === key, lv = on ? pp.level : 0;
+    $('phFill_' + key).style.width = (100 * lv) + '%';
+    $('phPct_' + key).textContent = Math.round(100 * lv) + '%';
+    [...$('phChips_' + key).children].forEach((el, i) => el.classList.toggle('on', on && pp.phase >= i + 1));
+  }
+  const deg = v => v === null || v === undefined ? '–' : Math.round(v) + '°';
+  $('phLive').innerHTML = FEET.map(f => `<span style="color:${COLOR[f]}">${NAME[f]} pitch</span><b>${deg(pp.feet[f].pitch)}</b><span style="color:${COLOR[f]}">flip</span><b>${deg(pp.feet[f].flip)}</b>`).join('')
+    + `<span>Resting</span><b>pitch ${deg(pp.feet.L.restPitch)} / ${deg(pp.feet.R.restPitch)}</b><span></span><b>flip ${deg(pp.feet.L.restFlip)} / ${deg(pp.feet.R.restFlip)}</b>`;
+  const series = [{color: '#8fd8ff', pts: poses.trail.map(x => ({t: x.t, v: 100 * x.sky}))}, {color: '#f2c94c', pts: poses.trail.map(x => ({t: x.t, v: 100 * x.dancer}))}];
+  const marks = poses.segs.map(sg => ({t: sg.from, v: 100, text: String(sg.phase), color: sg.action === 'sky' ? '#8fd8ff' : '#f2c94c'}));
+  drawSeries($('phaseCv'), series, {lo: 0, hi: 100, lines: [{v: 50}], marks});
+  const vals = {phSkyPitch: T.phSkyPitch, phSkyStartS: T.phSkyStartMs / 1000, phSkyP2: T.phSkyP2, phSkyFrom: T.phSkyFrom, phFullFlip: T.phFullFlip, phSkyHoldS: T.phSkyHoldMs / 1000,
+    phDancerPitch: T.phDancerPitch, phDancerStartS: T.phDancerStartMs / 1000, phDancerP2: T.phDancerP2, phDancerFrom: T.phDancerFrom, phDancerHoldS: T.phDancerHoldMs / 1000, phEndFlip: T.phEndFlip, phEndS: T.phEndMs / 1000};
+  for (const [k, v] of Object.entries(vals)) document.querySelectorAll('.t-' + k).forEach(x => x.textContent = v);
+}
 function drawSky(){
   if (!sky) return;
   const pts = FEET.map(f => ({color: COLOR[f], pts: samples[f].filter(s => Number.isFinite(s.flip)).map(s => ({t: s.t, v: s.flip}))}));
@@ -1680,6 +2105,13 @@ function playMovement(key){
     soundPlaying = {key, src, g};
     src.onended = () => { if (soundPlaying && soundPlaying.src === src) soundPlaying = null; };
     soundStatus(`${m.name}: ${s.label}${s.loop ? ' (looping)' : ''}`);
+  } else if (beepEmpty && (key === 'dancer' || key === 'sky')){
+    // An empty pose slot plays a steady tone, so the level can be heard rising.
+    const ctx = ensureAudio(), osc = ctx.createOscillator(), g = ctx.createGain();
+    osc.type = 'triangle'; osc.frequency.value = key === 'sky' ? 330 : 262; g.gain.value = 0.0001;
+    osc.connect(g); g.connect(soundMaster); osc.start();
+    soundPlaying = {key, src: osc, g, tone: true};
+    soundStatus(`${m.name}: empty slot, rising tone`);
   } else if (beepEmpty && key !== 'still'){
     beep(m);
     soundStatus(`${m.name}: empty slot, test beep`);
@@ -1705,6 +2137,22 @@ function highlightSound(key){
   soundPaint = sig;
   document.querySelectorAll('#slots .slot').forEach(el => el.classList.toggle('on', el.dataset.slot === key));
   for (const m of SOUNDS){ const c = document.querySelector(`#slot-${m.key} [data-k="count"]`); if (c) c.textContent = soundCounts[m.key] + '×'; }
+}
+// While a pose's sound plays, its level (0-1) sets the volume (30% to 100% of the slot's)
+// and the speed (0.85x to 1.25x); an empty slot's tone rises two octaves instead.
+function soundLevel(m){
+  if (!soundPlaying || !m || m.level == null || soundPlaying.key !== m.sound || !audioCtx) return;
+  const lv = Math.max(0, Math.min(1, m.level)), now = audioCtx.currentTime, sp = soundPlaying;
+  const vol = (slots[sp.key].vol / 100) * (0.3 + 0.7 * lv);
+  try{
+    if (sp.tone){
+      sp.g.gain.setTargetAtTime(0.25 * vol, now, 0.06);
+      sp.src.frequency.setTargetAtTime((sp.key === 'sky' ? 330 : 262) * Math.pow(2, 2 * lv), now, 0.06);
+    } else {
+      sp.g.gain.setTargetAtTime(vol, now, 0.06);
+      if (sp.src.playbackRate) sp.src.playbackRate.setTargetAtTime(0.85 + 0.4 * lv, now, 0.06);
+    }
+  }catch(e){}
 }
 function updateSound(m){
   if (soundHold && performance.now() < soundHold.until){ highlightSound(soundHold.key); return; }
@@ -1863,7 +2311,24 @@ function buildSounds(){
 buildFields();
 $('bleL').addEventListener('click', () => connect('L'));
 $('bleR').addEventListener('click', () => connect('R'));
-$('calBtn').addEventListener('click', startCal);
+$('calBtn').addEventListener('click', () => showTab('cal'));
+$('tabSteps').addEventListener('click', () => showTab('steps'));
+$('tabCal').addEventListener('click', () => showTab('cal'));
+$('calGo').addEventListener('click', startCal);
+$('calToSteps').addEventListener('click', () => showTab('steps'));
+$('calUndo').addEventListener('click', () => selectProfile('default'));
+$('profBadge').addEventListener('click', () => showTab('cal'));
+$('calSave').addEventListener('click', saveLog);
+$('profSel').addEventListener('change', () => selectProfile($('profSel').value));
+$('profDel').addEventListener('click', () => {
+  const p = activeProfile(); if (p.id === 'default') return;
+  if (!confirm(`Delete profile "${p.name}"? Its calibration and test counts are lost.`)) return;
+  profiles = profiles.filter(x => x.id !== p.id); logApp(`profile "${p.name}" deleted`); selectProfile('default');
+});
+$('profName').addEventListener('input', () => { const p = activeProfile(); if (p.id === 'default') return; p.name = $('profName').value.trim() || p.name; saveProfiles(); $('profBadge').textContent = 'Profile: ' + p.name; renderCompare(); renderTest(); });
+$('profName').addEventListener('change', renderProfiles);
+$('profNote').addEventListener('input', () => { const p = activeProfile(); if (p.id === 'default') return; p.note = $('profNote').value; saveProfiles(); renderCompare(); });
+$('testRestart').addEventListener('click', () => { const p = activeProfile(); if (!p.test) return; p.test = {base: currentTileCounts(), counts: {}}; saveProfiles(); renderTest(); renderCompare(); logApp(`test restarted for profile "${p.name}"`); });
 $('resetBtn').addEventListener('click', () => {
   if (mode === 'replay' && replayText) return runReplay(replayName, replayText);
   steps = [];
@@ -1881,9 +2346,8 @@ $('resetT').addEventListener('click', () => {
   $('f_learn').checked = false;
   $('f_sideSignL').value = '1';
   $('f_sideSignR').value = '1';
-  if (cal){ cal = null; for (const f of FEET) if (counters[f]) counters[f].calibrating = false; }
-  $('calText').textContent = "Using Vinay's calibration: swing line 150 °/s on both shoes, landing at least 1.3 g.";
-  onThreshold();
+  resetCalView();
+  selectProfile('default');
 });
 $('f_learn').addEventListener('change', onThreshold);
 $('f_sideSignL').addEventListener('change', onThreshold);
@@ -1912,9 +2376,10 @@ buildTiles();
 buildSounds();
 newCounters();
 render();
+selectProfile(activeId);
 window.stepApp = {
   counts: () => ({L: steps.filter(s => s.foot === 'L').length, R: steps.filter(s => s.foot === 'R').length}),
-  ingest, startCal, state: () => ({mode, cal}),
+  ingest, startCal, showTab, calibrationFrom, state: () => ({mode, cal}),
   packet: (foot, bytes) => ingest(foot, decode(new DataView(Uint8Array.from(bytes).buffer))),
   logText: () => logLines.map(fmtLine).join('\n'),
   usbFeed: (foot, line) => { const u = USB_SHOES[foot]; if (!u.counter) usbReset(u); usbLine(foot, line); },
