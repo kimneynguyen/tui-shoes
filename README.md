@@ -126,7 +126,7 @@ python3 -m http.server 8000
 ```
 Then go to `http://localhost:8000` in Chrome.
 
-Sound is on from your first click on the page (the **Sound on** button turns it off). A background song starts with it, built from the five loops in `sampler/TUI-Sounds-main-sounds/1_song-layers/`: one more layer fades in every 8 seconds until the full song plays.
+Sound is on from your first click on the page (the **Sound on** button turns it off). A background song starts with it, and the **Background song** menu picks which one: **Original**, the five loops in `sampler/TUI-Sounds-main-sounds/1_song-layers/`, or **New**, the four loops in `sampler/new-sounds/1_loops/` (drums, bass, vocals melody, chords). Either way one more layer fades in every 8 seconds until the full song plays. Switching fades the playing song out and builds the other one up from its first layer.
 
 
 ## If something goes wrong
