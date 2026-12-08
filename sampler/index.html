@@ -403,11 +403,12 @@ td.up{color:var(--ok)} td.down{color:#ff9a7a}
     <div class="row">
       <button class="primary" id="startBtn" title="Press to turn sound off">Sound on</button>
       <label class="help" style="margin:0">Volume <input id="masterVol" type="range" min="0" max="100" style="width:120px;vertical-align:middle"> <span id="masterVolN">80%</span></label>
+      <label class="help" style="margin:0" title="Background song only">Song <input id="songVol" type="range" min="0" max="100" style="width:100px;vertical-align:middle"> <span id="songVolN">40%</span></label>
       <label class="help" style="margin:0"><input type="checkbox" id="beepEmpty"> Beep when a slot has no file</label>
       <button class="small" id="clearSounds">Remove dropped sounds</button>
     </div>
     <p class="help">Plays the sound for the movement this page is showing. One sound at a time: a new movement cuts the old one. Quick moves play once; lasting ones loop. Drop a WAV, MP3, OGG, or M4A on a slot, or name a file in <code>sampler/sounds/</code> like <code>07-jump.wav</code>. A dropped file stays in this browser and wins over the folder. Dancer's pose jump, dancer's pose hop-spin, and foot tap stay as slots so those sounds are not lost. This page does not detect them as their own movement; Test plays the slot.</p>
-    <p class="help">Sound is on from your first click on the page; the button turns it off and on. A background song starts with it: five 8-second loops from <code>sampler/TUI-Sounds-main-sounds/1_song-layers/</code> start together, and one more layer fades in every 8 s (melody, hi-hats, kick and bass, clap, chord stabs). After 32 s the full song keeps looping. Movement sounds play on top of it.</p>
+    <p class="help">Sound is on from your first click on the page; the button turns it off and on. A background song starts with it: five 8-second loops from <code>sampler/TUI-Sounds-main-sounds/1_song-layers/</code> start together, and one more layer fades in every 8 s (melody, hi-hats, kick and bass, clap, chord stabs). After 32 s the full song keeps looping. Movement sounds play on top of it. Every walking step plays the next piano note from <code>2_player-piano/</code> (C, D, E, G, A, then back to C), starting from the first step; after a 3.5 s pause it starts again on C. The notes stop when walking ends or another movement shows. <b>Song</b> sets the background song's volume.</p>
     <div class="slots" id="slots"></div>
   </section>
 </main>
@@ -2040,6 +2041,7 @@ const soundFileBase = m => `${String(m.n).padStart(2, '0')}-${m.key}`;
 function soundLoad(k, d){ try{ const v = localStorage.getItem('ses_'+k); return v ? JSON.parse(v) : d; }catch(e){ return d; } }
 function soundSave(k, v){ try{ localStorage.setItem('ses_'+k, JSON.stringify(v)); }catch(e){} }
 let masterVol = soundLoad('masterVol', 80);
+let songVol = soundLoad('songVol', 40);   // background song, kept under the step notes
 let audioCtx = null, soundComp = null, soundMaster = null;
 let bleAudioPauses = 0;
 // No-op until sound has started. Called from the Bluetooth setup so a playing
@@ -2063,7 +2065,7 @@ function ensureAudio(){
   soundMaster = audioCtx.createGain();
   soundMaster.gain.value = masterVol / 100;
   soundMaster.connect(soundComp); soundComp.connect(audioCtx.destination);
-  songBus = audioCtx.createGain(); songBus.connect(soundMaster);
+  songBus = audioCtx.createGain(); songBus.gain.value = songVol / 100; songBus.connect(soundMaster);
   return audioCtx;
 }
 // Sound is on by default. Browsers only allow audio after the first click or key
@@ -2083,7 +2085,7 @@ document.addEventListener('keydown', unlockSound, true);
 function toggleSound(){
   if (soundOn){
     soundOn = false; soundStarted = false;
-    stopPlaying();
+    stopPlaying(); stopStepNotes();
     if (audioCtx) audioCtx.suspend().catch(() => {});   // the song pauses in place and stays in step
     $('startBtn').textContent = 'Sound off'; $('startBtn').title = 'Press to turn sound on';
     soundStatus('Sound off.');
@@ -2148,6 +2150,7 @@ async function startSound(){
   // a shoe does not decode audio or open IndexedDB the way the old sampler did.
   if (!soundsLoaded){ soundsLoaded = true; loadSavedSounds(); }
   startSong().catch(e => soundStatus('Song failed: ' + e.message));
+  loadStepNotes().catch(() => {});
   await resumed;
   scheduleDraw();
 }
@@ -2159,6 +2162,8 @@ function stopPlaying(){
 function playMovement(key){
   stopPlaying();
   if (!key || !soundStarted) return;
+  // Walking has no slot sound of its own: each step plays a piano note (updateStepNotes).
+  if (key === 'walk'){ soundStatus('Walking: a piano note on each step'); return; }
   const m = SOUND[key], s = slots[key];
   if (!m || !s) return;
   if (s.buffer){
@@ -2231,10 +2236,85 @@ function updateSound(m){
       else { stopPlaying(); soundStatus('Sound on.'); }
     }
   }
+  updateStepNotes(m);
   highlightSound(m && m.sound);
+}
+// ---------- walking: one piano note per step ----------
+// Sound only: reads the movement this page shows and the existing steps list,
+// and changes nothing about how walking or steps are detected.
+// While walking, each newly recorded step plays the next note, C D E G A, then
+// back to C. Steps from before walking was recognised don't play. When walking
+// ends (still or any other movement), the notes still ringing fade out.
+const STEP_FOLDER = 'TUI-Sounds-main-sounds/2_player-piano/';
+const STEP_NOTES = ['step_note-1-C', 'step_note-2-D', 'step_note-3-E', 'step_note-4-G', 'step_note-5-A'];
+const STEP_GAIN = 2;   // the notes are about 8 dB quieter than the full song, so lift them to sit on top
+let stepBuffers = [], stepNotesLoading = false, stepWalking = false, stepSeen = 0, stepNoteIdx = 0, stepVoices = [];
+async function loadStepNotes(){
+  if (stepNotesLoading) return;
+  stepNotesLoading = true;
+  stepBuffers = await Promise.all(STEP_NOTES.map(async name => {
+    try{
+      const r = await fetch(STEP_FOLDER + name + '.wav');
+      if (!r.ok) throw new Error(r.status);
+      return await decodeAudio(await r.arrayBuffer());
+    }catch(e){ soundStatus(`Walking note ${name} did not load.`); return null; }
+  }));
+}
+function playStepNote(i){
+  const buffer = stepBuffers[i];
+  if (!buffer || !soundStarted) return;
+  const ctx = ensureAudio(), src = ctx.createBufferSource(), g = ctx.createGain();
+  src.buffer = buffer; g.gain.value = STEP_GAIN * slots.walk.vol / 100;
+  src.connect(g); g.connect(soundMaster); src.start();
+  const voice = {src, g};
+  stepVoices.push(voice);
+  src.onended = () => { stepVoices = stepVoices.filter(v => v !== voice); };
+  soundStatus(`Walking: ${STEP_NOTES[i].replace(/^step_note-\d-/, '')} (note ${i + 1} of ${STEP_NOTES.length})`);
+}
+function nextStepNote(){
+  playStepNote(stepNoteIdx);
+  stepNoteIdx = (stepNoteIdx + 1) % STEP_NOTES.length;
+}
+function stopStepNotes(){
+  if (!audioCtx) { stepVoices = []; return; }
+  const t = audioCtx.currentTime;
+  for (const {src, g} of stepVoices){
+    try{ g.gain.cancelScheduledValues(t); g.gain.setTargetAtTime(0, t, 0.03); src.stop(t + 0.15); }catch(e){}
+  }
+  stepVoices = [];
+}
+// Every walking step the page records plays a note, from the very first one: it
+// doesn't wait for the page to decide "Walking". Small steps and shuffles don't play.
+// While another movement shows (jump, stomp, spin, side step, run, poses), steps stay
+// silent and ringing notes fade. After a pause, the sequence starts again on C.
+const STEP_RESTART_MS = 3500;   // same 3.5 s window the page uses to call it standing still
+let lastStepNoteAt = -Infinity;
+function updateStepNotes(m){
+  const sound = m && m.sound;
+  const stepping = soundStarted && (!sound || sound === 'walk' || sound === 'still');
+  if (steps.length < stepSeen) stepSeen = steps.length;   // the steps list was cleared
+  if (!stepping){
+    // Another movement (or sound off): no notes, and nothing left ringing.
+    if (stepWalking || stepVoices.length) stopStepNotes();
+    stepWalking = false; stepNoteIdx = 0; stepSeen = steps.length;
+    return;
+  }
+  // Walking just ended: let nothing keep ringing.
+  if (stepWalking && sound !== 'walk') stopStepNotes();
+  stepWalking = sound === 'walk';
+  if (steps.length === stepSeen) return;
+  const fresh = steps.slice(stepSeen);
+  stepSeen = steps.length;
+  // One note per check, so a saved log that adds many steps at once doesn't fire a burst.
+  if (!fresh.some(s => s.kind === 'walk')) return;
+  const now = performance.now();
+  if (now - lastStepNoteAt > STEP_RESTART_MS) stepNoteIdx = 0;
+  lastStepNoteAt = now;
+  nextStepNote();
 }
 function testSound(key){
   if (!soundStarted){ soundStatus(soundOn ? 'Starting sound…' : 'Sound is off. Press Sound off to turn it on.'); if (!soundOn) return; startSound().catch(() => {}); }
+  if (key === 'walk'){ highlightSound(key); nextStepNote(); return; }
   const m = SOUND[key];
   soundHold = {key, until: performance.now() + (m.kind === 'state' ? 2500 : 600)};
   soundToken = 'test:' + key;
@@ -2285,6 +2365,11 @@ function clearSlot(key){
 function drawSlot(key){
   const s = slots[key], el = $('slot-' + key); if (!el) return;
   const file = el.querySelector('[data-k="file"]');
+  if (key === 'walk'){
+    el.classList.add('filled'); file.classList.remove('empty');
+    file.textContent = '🎹 piano steps: C D E G A';
+    return;
+  }
   el.classList.toggle('filled', !!s.buffer);
   file.classList.toggle('empty', !s.buffer);
   file.textContent = s.buffer ? `${s.from === 'folder' ? '📁 ' : ''}${s.label}` : 'empty: drop a sound here';
@@ -2368,6 +2453,8 @@ function buildSounds(){
   be.onchange = () => { beepEmpty = be.checked; soundSave('beepEmpty', beepEmpty); };
   const mv = $('masterVol'); mv.value = masterVol; $('masterVolN').textContent = masterVol + '%';
   mv.oninput = () => { masterVol = +mv.value; $('masterVolN').textContent = masterVol + '%'; const ctx = ensureAudio(); soundMaster.gain.setTargetAtTime(masterVol / 100, ctx.currentTime, 0.03); soundSave('masterVol', masterVol); };
+  const sv = $('songVol'); sv.value = songVol; $('songVolN').textContent = songVol + '%';
+  sv.oninput = () => { songVol = +sv.value; $('songVolN').textContent = songVol + '%'; const ctx = ensureAudio(); songBus.gain.setTargetAtTime(songVol / 100, ctx.currentTime, 0.03); soundSave('songVol', songVol); };
   $('clearSounds').onclick = () => { SOUNDS.forEach(m => { if (slots[m.key].from === 'dropped') clearSlot(m.key); }); };
 }
 
