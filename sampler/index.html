@@ -399,14 +399,15 @@ td.up{color:var(--ok)} td.down{color:#ff9a7a}
   </section>
 
   <section class="panel full" id="soundPanel">
-    <h2>Movement sounds <span class="help" id="soundStatus" style="margin:0 0 0 auto">Press Start sound</span></h2>
+    <h2>Movement sounds <span class="help" id="soundStatus" style="margin:0 0 0 auto">Sound on: starts at your first click</span></h2>
     <div class="row">
-      <button class="primary" id="startBtn">Start sound</button>
+      <button class="primary" id="startBtn" title="Press to turn sound off">Sound on</button>
       <label class="help" style="margin:0">Volume <input id="masterVol" type="range" min="0" max="100" style="width:120px;vertical-align:middle"> <span id="masterVolN">80%</span></label>
       <label class="help" style="margin:0"><input type="checkbox" id="beepEmpty"> Beep when a slot has no file</label>
       <button class="small" id="clearSounds">Remove dropped sounds</button>
     </div>
     <p class="help">Plays the sound for the movement this page is showing. One sound at a time: a new movement cuts the old one. Quick moves play once; lasting ones loop. Drop a WAV, MP3, OGG, or M4A on a slot, or name a file in <code>sampler/sounds/</code> like <code>07-jump.wav</code>. A dropped file stays in this browser and wins over the folder. Dancer's pose jump, dancer's pose hop-spin, and foot tap stay as slots so those sounds are not lost. This page does not detect them as their own movement; Test plays the slot.</p>
+    <p class="help">Sound is on from your first click on the page; the button turns it off and on. A background song starts with it: five 8-second loops from <code>sampler/TUI-Sounds-main-sounds/1_song-layers/</code> start together, and one more layer fades in every 8 s (melody, hi-hats, kick and bass, clap, chord stabs). After 32 s the full song keeps looping. Movement sounds play on top of it.</p>
     <div class="slots" id="slots"></div>
   </section>
 </main>
@@ -2041,7 +2042,7 @@ function soundSave(k, v){ try{ localStorage.setItem('ses_'+k, JSON.stringify(v))
 let masterVol = soundLoad('masterVol', 80);
 let audioCtx = null, soundComp = null, soundMaster = null;
 let bleAudioPauses = 0;
-// No-op until Start sound. Called from the Bluetooth setup so a playing
+// No-op until sound has started. Called from the Bluetooth setup so a playing
 // sound is not running while Chrome opens the GATT link.
 async function pauseAudioForBle(){
   if (!audioCtx || audioCtx.state !== 'running') return false;
@@ -2052,7 +2053,7 @@ async function pauseAudioForBle(){
 function resumeAudioAfterBle(paused){
   if (!paused) return;
   bleAudioPauses = Math.max(0, bleAudioPauses - 1);
-  if (bleAudioPauses === 0 && audioCtx) audioCtx.resume().catch(() => {});
+  if (bleAudioPauses === 0 && audioCtx && soundOn) audioCtx.resume().catch(() => {});
 }
 function ensureAudio(){
   if (audioCtx) return audioCtx;
@@ -2062,7 +2063,66 @@ function ensureAudio(){
   soundMaster = audioCtx.createGain();
   soundMaster.gain.value = masterVol / 100;
   soundMaster.connect(soundComp); soundComp.connect(audioCtx.destination);
+  songBus = audioCtx.createGain(); songBus.connect(soundMaster);
   return audioCtx;
+}
+// Sound is on by default. Browsers only allow audio after the first click or key
+// press, so that first gesture unlocks it. This listener runs before the Connect
+// button's own handler: it must not touch the page or wait, or Chrome may refuse
+// to open the Bluetooth chooser for that click. The rest runs right after.
+let soundOn = true;
+function unlockSound(e){
+  document.removeEventListener('pointerdown', unlockSound, true);
+  document.removeEventListener('keydown', unlockSound, true);
+  if (!soundOn || (e.target && e.target.closest && e.target.closest('#startBtn'))) return;
+  ensureAudio().resume().catch(() => {});
+  setTimeout(() => startSound().catch(err => soundStatus('Sound failed: ' + err.message)), 0);
+}
+document.addEventListener('pointerdown', unlockSound, true);
+document.addEventListener('keydown', unlockSound, true);
+function toggleSound(){
+  if (soundOn){
+    soundOn = false; soundStarted = false;
+    stopPlaying();
+    if (audioCtx) audioCtx.suspend().catch(() => {});   // the song pauses in place and stays in step
+    $('startBtn').textContent = 'Sound off'; $('startBtn').title = 'Press to turn sound on';
+    soundStatus('Sound off.');
+  } else {
+    soundOn = true;
+    startSound().catch(e => soundStatus('Sound failed: ' + e.message));
+  }
+}
+// ---------- background song ----------
+// Five 8-second loops (4 bars at 120 BPM) that start together and stay lined up.
+// Only the melody is heard at first; one more layer fades in (over one bar)
+// at the start of each loop, then the full song keeps looping.
+const SONG_FOLDER = 'TUI-Sounds-main-sounds/1_song-layers/';
+const SONG_LAYERS = ['1_melody-hook', '2_hi-hats', '3_kick-and-bass', '4_clap', '5_chord-stabs'];
+const SONG_LOOP_S = 8, SONG_FADE_S = 2;
+let songBus = null, songStarted = false, songLayers = [];
+async function startSong(){
+  if (songStarted) return;
+  songStarted = true;
+  const ctx = ensureAudio();
+  const buffers = await Promise.all(SONG_LAYERS.map(async name => {
+    try{
+      const r = await fetch(SONG_FOLDER + name + '_loop.wav');
+      if (!r.ok) throw new Error(r.status);
+      return await decodeAudio(await r.arrayBuffer());
+    }catch(e){ soundStatus(`Song layer ${name} did not load.`); return null; }
+  }));
+  const t0 = ctx.currentTime + 0.1;
+  songLayers = buffers.map((buffer, i) => {
+    if (!buffer) return null;
+    const src = ctx.createBufferSource(), g = ctx.createGain();
+    src.buffer = buffer; src.loop = true;
+    const joins = t0 + i * SONG_LOOP_S;
+    g.gain.setValueAtTime(0, t0);
+    g.gain.setValueAtTime(0, joins);
+    g.gain.linearRampToValueAtTime(1, joins + SONG_FADE_S);
+    src.connect(g); g.connect(songBus); src.start(t0);
+    return {name: SONG_LAYERS[i], src, g, joins};
+  });
 }
 let soundStarted = false, beepEmpty = soundLoad('beepEmpty', true), soundPlaying = null, soundToken = '', soundHold = null;
 const slotOpts = soundLoad('slotOpts', {});
@@ -2076,14 +2136,18 @@ function saveSlotOpts(){ soundSave('slotOpts', Object.fromEntries(SOUNDS.map(m =
 function soundStatus(text){ const el = $('soundStatus'); if (el) el.textContent = text; }
 let soundsLoaded = false;
 async function startSound(){
+  if (!soundOn) return;
   const ctx = ensureAudio();
-  const resumed = ctx.resume();
+  // Leave the audio paused if a shoe is in the middle of connecting; it resumes after.
+  const resumed = bleAudioPauses === 0 ? ctx.resume() : Promise.resolve();
   soundStarted = true;
-  $('startBtn').textContent = 'Sound on';
+  $('startBtn').textContent = 'Sound on'; $('startBtn').title = 'Press to turn sound off';
+  soundStatus('Sound on.');
   soundToken = '\0';
   // Folder files and saved drops stay unloaded until sound is on, so connecting
   // a shoe does not decode audio or open IndexedDB the way the old sampler did.
   if (!soundsLoaded){ soundsLoaded = true; loadSavedSounds(); }
+  startSong().catch(e => soundStatus('Song failed: ' + e.message));
   await resumed;
   scheduleDraw();
 }
@@ -2170,7 +2234,7 @@ function updateSound(m){
   highlightSound(m && m.sound);
 }
 function testSound(key){
-  if (!soundStarted){ soundStatus('Press Start sound to hear it.'); return; }
+  if (!soundStarted){ soundStatus(soundOn ? 'Starting sound…' : 'Sound is off. Press Sound off to turn it on.'); if (!soundOn) return; startSound().catch(() => {}); }
   const m = SOUND[key];
   soundHold = {key, until: performance.now() + (m.kind === 'state' ? 2500 : 600)};
   soundToken = 'test:' + key;
@@ -2299,7 +2363,7 @@ function buildSounds(){
   const panel = $('soundPanel');
   panel.addEventListener('dragover', e => { e.preventDefault(); e.stopPropagation(); });
   panel.addEventListener('drop', e => { e.preventDefault(); e.stopPropagation(); dropSounds([...e.dataTransfer.files]); });
-  $('startBtn').onclick = () => startSound().catch(e => soundStatus('Sound failed: ' + e.message));
+  $('startBtn').onclick = toggleSound;
   const be = $('beepEmpty'); be.checked = beepEmpty;
   be.onchange = () => { beepEmpty = be.checked; soundSave('beepEmpty', beepEmpty); };
   const mv = $('masterVol'); mv.value = masterVol; $('masterVolN').textContent = masterVol + '%';
