@@ -295,11 +295,11 @@ td.up{color:var(--ok)} td.down{color:#ff9a7a}
   <section class="panel full" id="phasePanel" data-live>
     <h2>Pose phases and music level <span class="help" style="margin:0 0 0 auto">Left teal, right orange</span></h2>
     <div class="phRow" style="--c:#8fd8ff"><div class="phName">Feet to sky</div><div><div class="phChips" id="phChips_sky"><span>Phase 1 · starting</span><span>Phase 2 · rising</span><span>Phase 3 · both soles up</span></div><div class="phBar"><div class="phFill" id="phFill_sky"></div></div></div><div class="phPct" id="phPct_sky">0%</div></div>
-    <div class="phRow" style="--c:#f2c94c"><div class="phName">Dancer's pose</div><div><div class="phChips" id="phChips_dancer"><span>Phase 1 · starting</span><span>Phase 2 · rising</span><span>Phase 3 · sole up</span></div><div class="phBar"><div class="phFill" id="phFill_dancer"></div></div></div><div class="phPct" id="phPct_dancer">0%</div></div>
+    <div class="phRow" style="--c:#f2c94c"><div class="phName">Dancer's pose</div><div><div class="phChips" id="phChips_dancer"><span>Phase 1 · starting</span><span>Phase 2 · the pose</span></div><div class="phBar"><div class="phFill" id="phFill_dancer"></div></div></div><div class="phPct" id="phPct_dancer">0%</div></div>
     <div class="kv" id="phLive" style="grid-template-columns:repeat(4,auto);justify-content:start"></div>
     <canvas id="phaseCv" class="small"></canvas>
     <div class="legend"><span>Music level over time: <b style="color:#8fd8ff">feet to sky</b>, <b style="color:#f2c94c">dancer's pose</b>. 0% at the start line, 100% at the full pose.</span></div>
-    <p class="help" style="margin:8px 0 0"><b>Feet to sky</b> starts when one foot's toes are down <span class="t-phSkyPitch">25</span>° or more (pitch, the leg lifted in front) for <span class="t-phSkyStartS">0.4</span> s while the other foot is flat. Phase 2 once the other foot's flip passes <span class="t-phSkyP2">60</span>°; phase 3 once both feet pass <span class="t-phFullFlip">150</span>° for <span class="t-phSkyHoldS">0.8</span> s. The level is half from each foot, each rising from <span class="t-phSkyFrom">30</span>° to <span class="t-phFullFlip">150</span>°. <b>Dancer's pose</b> phase 1 starts when one foot's toes are up <span class="t-phDancerPitch">25</span>° or more for <span class="t-phDancerStartS">0.3</span> s while the other stands flat and still. Phase 2 past <span class="t-phDancerP2">90</span>° flip, phase 3 past <span class="t-phFullFlip">150</span>° for <span class="t-phDancerHoldS">0.5</span> s. Its level is the raised foot's flip from <span class="t-phDancerFrom">45</span>° to <span class="t-phFullFlip">150</span>°. Both end when the feet are back within <span class="t-phEndFlip">20</span>° of rest for <span class="t-phEndS">0.5</span> s. All angles are from each shoe's resting angle. With sound on, the pose's sound gets louder and faster as the level rises (an empty slot plays a tone that rises in pitch).</p>
+    <p class="help" style="margin:8px 0 0"><b>Feet to sky</b> starts when one foot's toes are down <span class="t-phSkyPitch">25</span>° or more (pitch, the leg lifted in front) for <span class="t-phSkyStartS">0.4</span> s while the other foot is flat. Phase 2 once the other foot's flip passes <span class="t-phSkyP2">60</span>°; phase 3 once both feet pass <span class="t-phFullFlip">150</span>° for <span class="t-phSkyHoldS">0.8</span> s. The level is half from each foot, each rising from <span class="t-phSkyFrom">30</span>° to <span class="t-phFullFlip">150</span>°. <b>Dancer's pose</b> has two phases. Phase 1 starts when one foot's toes are up <span class="t-phDancerPitch">25</span>° or more for <span class="t-phDancerStartS">0.3</span> s while the other stands flat and still. Phase 2 once that foot's flip passes <span class="t-phDancerP2">90</span>°. Its level is the raised foot's flip from <span class="t-phDancerFrom">45</span>° to <span class="t-phFullFlip">150</span>°. Both end when the feet are back within <span class="t-phEndFlip">20</span>° of rest for <span class="t-phEndS">0.5</span> s. All angles are from each shoe's resting angle. With sound on, the pose's sound gets louder and faster as the level rises (an empty slot plays a tone that rises in pitch).</p>
   </section>
 
   <section class="panel full" id="hopPanel" data-live>
@@ -417,7 +417,7 @@ td.up{color:var(--ok)} td.down{color:#ff9a7a}
       <button class="small" id="clearSounds">Remove dropped sounds</button>
     </div>
     <p class="help">Plays the sound for the movement this page is showing. One sound at a time: a new movement cuts the old one. Quick moves play once; lasting ones loop. Drop a WAV, MP3, OGG, or M4A on a slot, or name a file in <code>sampler/sounds/</code> like <code>07-jump.wav</code>. A dropped file stays in this browser and wins over the folder. Dancer's pose jump, dancer's pose hop-spin, and foot tap stay as slots so those sounds are not lost. This page does not detect them as their own movement; Test plays the slot.</p>
-    <p class="help">Sound is on from your first click on the page; the button turns it off and on. A background song starts with it; <b>Background song</b> picks which one (this browser remembers the choice). <i>Original</i>: five 8-second loops from <code>sampler/TUI-Sounds-main-sounds/1_song-layers/</code> (melody, hi-hats, kick and bass, clap, chord stabs). <i>New</i>: four 8-second loops from <code>sampler/new-sounds/1_loops/</code> (drums, bass, vocals melody, chords Am F C G). Either way the loops start together and one more layer fades in every 8 s, then the full song keeps looping. Switching fades the playing song out and builds the other up from its first layer. Movement sounds play on top of it. Once walking is recognised (on the second step), every left and right step plays the next piano note from <code>2_player-piano/</code> (C, D, E, G, A, then back to C). The notes are for walking only: any other movement, running included, stops them, and the next walk starts again on C. A side swing plays the next guitar hit from <code>TUI-Sounds-main-sounds/3_player-guitar/</code> as soon as that foot swings outward (jump_hit-1-G, 2-C, 2-G, 3-F, then back to the first). It does not wait for a step or a landing, and the foot coming back does not play one. The next side swing starts again on the first hit. Each stomp, left or right, plays a drum from <code>new-sounds/2_drums/</code>, going down the list and back up (hi-hat, kick, snare, kick, hi-hat …); standing still between stomps keeps the place, any other movement starts it over at the hi-hat. Each spin plays a piano run: notes going down for a left spin, up for a right spin, once per body spin (the second shoe's report of the same turn is skipped); a new spin restarts it. Each jump (both feet or one foot) plays the next of seven piano hits, then starts again at the first; standing still between jumps keeps the count, any other movement starts it over. Dancer's pose phase 1 plays vocal notes A, B, then C from <code>new-sounds/4_vocal-notes/</code>, and keeps looping those three while the foot stays in phase 1. The next note starts after 0.3 s, which is how long the voice sounds (the file is 0.6 s, and the rest is silence), so they follow without a gap. Leaving phase 1, into phase 2 or 3 or back down, stops them. The sole-up pose still plays <code>09-dancer</code> once, at one volume and speed, and a pose that drops out for under 1.5 s and comes back does not replay it. Feet to sky works the same way with <code>sky_chord-glide_Am-F-C-G-C_twinkles</code>: once when the move is detected, not again for its stages; it rings on while you hold or stand still and fades out when another movement's sound starts. Slots with no file are silent unless <b>Beep when a slot has no file</b> is ticked. <b>Background music</b> turns only the song down; all the way left is Off, which stops it, and moving it up starts the song again. Movement sounds stay at full volume either way.</p>
+    <p class="help">Sound is on from your first click on the page; the button turns it off and on. A background song starts with it; <b>Background song</b> picks which one (this browser remembers the choice). <i>Original</i>: five 8-second loops from <code>sampler/TUI-Sounds-main-sounds/1_song-layers/</code> (melody, hi-hats, kick and bass, clap, chord stabs). <i>New</i>: four 8-second loops from <code>sampler/new-sounds/1_loops/</code> (drums, bass, vocals melody, chords Am F C G). Either way the loops start together and one more layer fades in every 8 s, then the full song keeps looping. Switching fades the playing song out and builds the other up from its first layer. Movement sounds play on top of it. Once walking is recognised (on the second step), every left and right step plays the next piano note from <code>2_player-piano/</code> (C, D, E, G, A, then back to C). The notes are for walking only: any other movement, running included, stops them, and the next walk starts again on C. A side swing plays the next guitar hit from <code>TUI-Sounds-main-sounds/3_player-guitar/</code> as soon as that foot swings outward (jump_hit-1-G, 2-C, 2-G, 3-F, then back to the first). It does not wait for a step or a landing, and the foot coming back does not play one. The next side swing starts again on the first hit. Each stomp, left or right, plays a drum from <code>new-sounds/2_drums/</code>, going down the list and back up (hi-hat, kick, snare, kick, hi-hat …); standing still between stomps keeps the place, any other movement starts it over at the hi-hat. Each spin plays a piano run: notes going down for a left spin, up for a right spin, once per body spin (the second shoe's report of the same turn is skipped); a new spin restarts it. Each jump (both feet or one foot) plays the next of seven piano hits, then starts again at the first; standing still between jumps keeps the count, any other movement starts it over. Dancer's pose phase 1 plays vocal notes A, B, C, D, E, then G from <code>new-sounds/4_vocal-notes/</code>, and keeps looping those six while the foot stays in phase 1. The next note starts after 0.3 s, which is how long the voice sounds (each file is 0.6 s, and the rest is silence), so they follow without a gap. Leaving phase 1 stops them. Phase 2 plays <code>09-dancer</code> once. The sole-up pose, the one with the foot already flipped up, plays that same sound once and does not play it again when phase 2 already did. A pose that drops out for under 1.5 s and comes back does not replay it. Feet to sky works the same way with <code>sky_chord-glide_Am-F-C-G-C_twinkles</code>: once when the move is detected, not again for its stages; it rings on while you hold or stand still and fades out when another movement's sound starts. Slots with no file are silent unless <b>Beep when a slot has no file</b> is ticked. <b>Background music</b> turns only the song down; all the way left is Off, which stops it, and moving it up starts the song again. Movement sounds stay at full volume either way.</p>
     <div class="slots" id="slots"></div>
   </section>
 </main>
@@ -554,7 +554,7 @@ const FIELDS = [
   ['phDancerFrom', 5, '°', 'dancer\'s pose level from', 'The dancer\'s pose music level is 0% at this flip.'],
   ['phFullFlip', 5, '°', 'pose phase 3 flip', 'Phase 3 and 100% level: flip at or past this. 180 is the sole straight up.'],
   ['phSkyHoldMs', 50, 'ms', 'feet to sky phase 3 held', 'Both feet past the phase 3 flip this long.'],
-  ['phDancerHoldMs', 50, 'ms', 'dancer\'s pose phase 3 held', 'The raised foot past the phase 3 flip this long.'],
+  ['phDancerHoldMs', 50, 'ms', 'dancer\'s pose hold, unused', 'Dancer\'s pose has two phases. This line is not used.'],
   ['phStandFlip', 5, '°', 'other foot flat within', 'The other foot counts as flat within this of its resting flip.'],
   ['phStandGyro', 10, '°/s', 'other foot still under', 'The other foot\'s average rotation over 0.3 s stays under this.'],
   ['phEndFlip', 5, '°', 'pose ends within', 'The pose ends when its feet are back within this of rest...'],
@@ -1434,9 +1434,9 @@ function movement(){
       : `${skyStageText(sk.stage, sk.lead).replace(/^./, x => x.toUpperCase())} (left ${Math.round(sk.flipL)}°, right ${Math.round(sk.flipR)}°).`) + note});
   const poseMove = () => {
     const isSky = pp.action === 'sky', ft = pp.feet, deg = v => v === null ? '–' : Math.round(v) + '°';
-    const phaseName = ['', 'starting', 'rising', isSky ? 'both soles up' : 'sole up'][pp.phase];
+    const phaseName = (isSky ? ['', 'starting', 'rising', 'both soles up'] : ['', 'starting', 'the pose'])[pp.phase];
     return {cls: isSky ? 'sky' : 'dancer', sound: pp.action, level: pp.level, phase: pp.phase, since: pp.since,
-      text: `${isSky ? 'Feet to sky' : "Dancer's pose"}, phase ${pp.phase} of 3`,
+      text: `${isSky ? 'Feet to sky' : "Dancer's pose"}, phase ${pp.phase} of ${isSky ? 3 : 2}`,
       why: `${phaseName.charAt(0).toUpperCase() + phaseName.slice(1)}, music level ${Math.round(100 * pp.level)}%. ${NAME[pp.lead]} foot leads. Flip left ${deg(ft.L.flip)}, right ${deg(ft.R.flip)}; pitch left ${deg(ft.L.pitch)}, right ${deg(ft.R.pitch)}.` + note};
   };
   // Dancer's pose phase 1 is the toes-up raise, so a slow flip rise there does not play the
@@ -1624,7 +1624,7 @@ function movementTiles(){
   const dancerPoses = poses ? poses.poses.filter(p => p.action === 'dancer').length + (poses.act && poses.act.action === 'dancer' ? 1 : 0) : 0;
   const lastDancerPhase = poses ? poses.segs.filter(s => s.action === 'dancer').slice(-1)[0] : null;
   const holds = dancer ? dancer.holds.map(h => h.heldMs).concat(dn.state === 'pose' ? [dn.heldMs] : []) : [];
-  tiles.dancer = {on: dn.state === 'pose' || !!poseDancer, st: dn.state === 'pose' ? `${sideName(dn.raised)} sole up, ${secs(dn.heldMs)}` : poseDancer ? `phase ${pp.phase} of 3` : dn.state === 'getting' ? 'getting into it' : '', ct: holds.length + dancerPoses, sub: holds.length ? `longest ${secs(Math.max(...holds))}` : dancerPoses ? `phase ${lastDancerPhase ? lastDancerPhase.phase : 1}` : 'sole to the sky'};
+  tiles.dancer = {on: dn.state === 'pose' || !!poseDancer, st: dn.state === 'pose' ? `${sideName(dn.raised)} sole up, ${secs(dn.heldMs)}` : poseDancer ? `phase ${pp.phase} of 2` : dn.state === 'getting' ? 'getting into it' : '', ct: holds.length + dancerPoses, sub: holds.length ? `longest ${secs(Math.max(...holds))}` : dancerPoses ? `phase ${lastDancerPhase ? lastDancerPhase.phase : 1}` : 'sole to the sky'};
   const sk = nowInfo.sky;
   const skyHolds = sky ? sky.holds.map(h => h.heldMs).concat(sk.stage === 3 ? [sk.heldMs] : []) : [];
   const furthest = sky && sky.segs.length ? Math.max(...sky.segs.map(x => x.stage)) : 0;
@@ -2409,7 +2409,7 @@ function updateSound(m){
       else if (m && m.sound === 'stomp') playStomp();
       else if (m && m.sound === 'raise') playRaiseChord(m.chord);
       else if (m && m.sound === 'spin') spinSound(m.soundId);
-      else if (m && m.sound === 'dancer' && m.phase === 1) stopPlaying();
+      else if (m && m.sound === 'dancer' && (m.phase === 1 || m.phase === 2)) stopPlaying();
       else if (m && m.sound === 'dancer' && !dancerNew){ stopPlaying(); soundStatus("Dancer's pose: 09-dancer already played for this pose"); }
       else if (m && m.sound === 'sky' && !skyNew){ stopPlaying(); soundStatus('Feet to sky: chord glide already played for this move'); }
       else if (m && m.sound) playMovement(m.sound);
@@ -2419,6 +2419,7 @@ function updateSound(m){
   if (m && m.sound === 'raise' && soundStarted) holdRaiseChord(m.chord);
   if (m && m.sound === 'dancer' && m.phase === 1 && soundStarted) holdDancerNotes(m);
   else if (dancerNoteRun) stopDancerNotes();
+  if (m && m.sound === 'dancer' && m.phase === 2 && soundStarted) playDancerPoseSound(m.since);
   updateStepNotes(m);
   updateSideNotes(m);
   highlightSound(m && m.sound);
@@ -2608,12 +2609,13 @@ async function loadJumpSounds(){
     }catch(e){ soundStatus(`Jump sound ${name} did not load.`); return null; }
   }));
 }
-// ---------- dancer's pose phase 1: vocal notes A, B, C, looping ----------
-// Sound only. Detection is not touched. Entering phase 1 plays A. While the foot stays
-// there, B, then C, then A again, one note every DANCER_NOTE_MS. That interval is how long
-// the voice actually sounds: each file is 0.6 s and has fallen silent by 0.3 s, so the
-// next note starts as the last one finishes and there is no gap. Phase 2, phase 3, or
-// coming back down stops the sequence. The sole-up pose is still 09-dancer, once.
+// ---------- dancer's pose phase 1: vocal notes A B C D E G, looping ----------
+// Sound only. Entering phase 1 plays A, then B, C, D, E, G, then A again, one note every
+// DANCER_NOTE_MS. That interval is how long the voice actually sounds: each file is 0.6 s
+// and has fallen silent by 0.3 s, so the next note starts as the last one finishes.
+// Leaving phase 1 stops the sequence. Phase 2 plays 09-dancer once for that pose. The
+// sole-up pose, which has no phase, still plays 09-dancer once and does not play it again
+// if phase 2 of the same showing already did.
 // ---------- dancer's pose: 09-dancer, once per sole-up pose ----------
 // Sound only: playMovement('dancer') runs once when the page shows the sole-up pose (it
 // has no phase, so the pitch phases do not use it). If that pose was showing less than
@@ -2645,8 +2647,8 @@ async function loadSkySound(){
     skyBuffer = await decodeAudio(await r.arrayBuffer());
   }catch(e){ soundStatus('Feet to sky sound ' + SKY_FILE + ' did not load.'); }
 }
-const DANCER_NOTE_FILES = ['vocal_note-1-A.wav', 'vocal_note-2-B.wav', 'vocal_note-3-C.wav'];
-const DANCER_NOTE_NAMES = ['A', 'B', 'C'];
+const DANCER_NOTE_FILES = ['vocal_note-1-A.wav', 'vocal_note-2-B.wav', 'vocal_note-3-C.wav', 'vocal_note-4-D.wav', 'vocal_note-5-E.wav', 'vocal_note-6-G.wav'];
+const DANCER_NOTE_NAMES = ['A', 'B', 'C', 'D', 'E', 'G'];
 const DANCER_NOTE_MS = 300;
 const DANCER_NOTE_GAIN = 1;
 let dancerNoteBuffers = [], dancerNotesLoading = false, dancerNoteRun = null;
@@ -2673,7 +2675,7 @@ function playDancerNote(i){
   const voice = {src, g};
   dancerNoteRun.voices.push(voice);
   src.onended = () => { if (dancerNoteRun) dancerNoteRun.voices = dancerNoteRun.voices.filter(v => v !== voice); };
-  soundStatus(`Dancer's pose, phase 1: ${DANCER_NOTE_NAMES[i]} (note ${i + 1} of 3)`);
+  soundStatus(`Dancer's pose, phase 1: ${DANCER_NOTE_NAMES[i]} (note ${i + 1} of ${DANCER_NOTE_NAMES.length})`);
 }
 function holdDancerNotes(m){
   if (!soundStarted || !dancerNoteBuffers[0]) return;
@@ -2689,6 +2691,12 @@ function holdDancerNotes(m){
   dancerNoteRun.nextAt += DANCER_NOTE_MS;
   if (dancerNoteRun.nextAt <= now) dancerNoteRun.nextAt = now + DANCER_NOTE_MS;
   playDancerNote(dancerNoteRun.i);
+}
+let dancerPoseSoundFor = null;
+function playDancerPoseSound(since){
+  if (dancerPoseSoundFor === since) return;
+  dancerPoseSoundFor = since;
+  playMovement('dancer');
 }
 function stopDancerNotes(){
   if (!dancerNoteRun) return;
@@ -2908,7 +2916,7 @@ function clearSlot(key){
 function drawSlot(key){
   const s = slots[key], el = $('slot-' + key); if (!el) return;
   const file = el.querySelector('[data-k="file"]');
-  const piano = {walk:'🎹 piano steps: C D E G A', side:'🎸 guitar side swings: G C G F', stomp:'🥁 drums: hi-hat kick snare kick …', spin:'🎹 piano spins: left ↓ / right ↑', jump:'🎹 piano jump hits 1–7 (shared)', hop:'🎹 piano jump hits 1–7 (shared)', dancer:'🎤 phase 1 vocal notes: A B C, looping. Sole-up pose: 09-dancer once', sky:'🎹 sky chord glide (plays once when feet to sky is detected)', raise:'🎹 side raise chords: F G Am C'}[key];
+  const piano = {walk:'🎹 piano steps: C D E G A', side:'🎸 guitar side swings: G C G F', stomp:'🥁 drums: hi-hat kick snare kick …', spin:'🎹 piano spins: left ↓ / right ↑', jump:'🎹 piano jump hits 1–7 (shared)', hop:'🎹 piano jump hits 1–7 (shared)', dancer:'🎤 phase 1: A B C D E G, looping. Phase 2 and the sole-up pose: 09-dancer once', sky:'🎹 sky chord glide (plays once when feet to sky is detected)', raise:'🎹 side raise chords: F G Am C'}[key];
   if (piano){
     el.classList.add('filled'); file.classList.remove('empty');
     file.textContent = piano;

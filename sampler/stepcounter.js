@@ -123,7 +123,7 @@
     phDancerFrom: 45,     // °. The music level starts at this flip (0%) and is full at phFullFlip
     phFullFlip: 150,      // °. Phase 3, the pose itself: flip at or past this (180 = sole straight up)
     phSkyHoldMs: 800,     // phase 3 of feet to sky: both feet past phFullFlip this long
-    phDancerHoldMs: 500,  // phase 3 of dancer's pose: the raised foot past phFullFlip this long
+    phDancerHoldMs: 500,  // unused; dancer's pose has two phases and does not wait on this
     phStandFlip: 30,      // °. The other foot counts as flat within this of its resting flip
     phStandGyro: 150,     // °/s. ...and still: its average rotation over 0.3 s under this
     phEndFlip: 20,        // °. The pose ends when its feet are back within this of rest...
@@ -814,9 +814,9 @@
   //   phSkyHoldMs. Level: half from each foot, each rising from phSkyFrom to phFullFlip.
   //   Dancer's pose phase 1 starts when one foot's pitch is +phDancerPitch or more (toes up)
   //   for phDancerStartMs, rising and quiet, while the other stands flat and still. Phase 2
-  //   past phDancerP2, phase 3 past phFullFlip for phDancerHoldMs. Level: the raised foot's
-  //   flip from phDancerFrom to phFullFlip. The sole-up dancer (flip past 120, pitch back
-  //   near flat) is still DancerTracker, not this pitch line.
+  //   past phDancerP2. There is no phase 3. Level: the raised foot's flip from phDancerFrom
+  //   to phFullFlip. The sole-up dancer (flip past 120, pitch back near flat) is still
+  //   DancerTracker, not this pitch line.
   //   Either ends once its feet are back within phEndFlip of rest for phEndMs.
   // Angles are from each shoe's resting angle. segs: phase history; trail: levels over time.
   class PosePhases {
@@ -914,7 +914,8 @@
         phase = fl >= T.phDancerP2 ? 2 : 1;
       }
       if (full) { if (a.fullSince === null) a.fullSince = t; } else a.fullSince = null;
-      if (full && t - a.fullSince >= (a.action === 'sky' ? T.phSkyHoldMs : T.phDancerHoldMs)) phase = 3;
+      // Feet to sky still has a phase 3. Dancer's pose stops at phase 2.
+      if (a.action === 'sky' && full && t - a.fullSince >= T.phSkyHoldMs) phase = 3;
       a.level = level; a.maxLevel = Math.max(a.maxLevel, level);
       // Still up: the lead foot (or for feet to sky, either foot) away from rest.
       const up = (fl !== null && fl > T.phEndFlip) || (pl !== null && Math.abs(pl) > T.phEndFlip) || (a.action === 'sky' && fo !== null && fo > T.phEndFlip);
