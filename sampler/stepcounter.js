@@ -1508,9 +1508,10 @@
   // left foot goes out to the left. The height is the forward/back value on the
   // page, which is pitch, and it decreases as the leg rises. Each of the four
   // lines crossed on the way up is the next chord, low to high. The first line
-  // is flat (0°), and it plays only once the foot has just started out: roll
-  // past 6° and still within 12°, held quiet. A side swing crosses that band
-  // too fast, and standing sway stays under 6°. Coming back down does not play
+  // is flat (0°). It arms once the foot has rolled out past 6° and stayed quiet.
+  // There is no upper cap on that tilt: a slow raise with the toes still up rolls
+  // past 12° before a short hold would finish. A side swing is quiet for under
+  // 600 ms, and standing sway stays under 6°. Coming back down does not play
   // them again. A front lift pitches down with the shoe still upright, so it
   // is not this.
   class SideRaise {
@@ -1518,18 +1519,14 @@
       this.onCheckpoint = onCheckpoint || (() => {});
       this.pitch = [0, -4, -6, -8]; // forward/back, degrees, more negative is higher
       this.roll = 6;                 // sideways tilt past this is out to that foot's own side
-      this.rollStart = 12;           // the first chord arms only while the tilt is still this low
       this.gyro = 48;                // a side swing is at least this fast, so a raise stays under it
-      this.armMs = 400;              // quiet in the starting band this long, so a swing's pass through does not count
+      this.armMs = 600;              // quiet and outward this long; a side swing does not stay that quiet
       this.margin = 4;               // roll has to lead pitch by this, or the lift is to the front
       this.feet = { L: this._blank(), R: this._blank() };
       this.done = [];
     }
     _blank() { return { outSince: null, inSince: null, roll0: null, seenIn: false, active: null }; }
     _out(foot, roll) { return foot === 'R' ? roll >= this.roll : roll <= -this.roll; }
-    _starting(foot, roll) {
-      return foot === 'R' ? roll <= this.rollStart : roll >= -this.rollStart;
-    }
     _sideways(roll, pitch) { return Math.abs(roll) >= Math.abs(pitch) + this.margin; }
     push(foot, s) {
       const k = this.feet[foot];
@@ -1548,10 +1545,9 @@
       if (!k.seenIn) return;
       const quiet = gyro < this.gyro && this._sideways(roll, pitch);
       if (!k.active) {
-        // Arm on the way out through the low band. Coming back in through it,
-        // or a fast swing, does not hold still long enough.
+        // Arm on the way out. Coming back in, or a fast swing, does not hold still long enough.
         const rising = k.roll0 == null || (foot === 'R' ? roll >= k.roll0 - 2 : roll <= k.roll0 + 2);
-        if (!(quiet && this._starting(foot, roll) && rising)) { k.outSince = null; k.roll0 = null; return; }
+        if (!(quiet && rising)) { k.outSince = null; k.roll0 = null; return; }
         if (k.outSince == null) { k.outSince = s.t; k.roll0 = roll; }
         if (s.t - k.outSince < this.armMs) return;
         k.active = { foot, from: s.t, level: 0, checkpoints: [] };
