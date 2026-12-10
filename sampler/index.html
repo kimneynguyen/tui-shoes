@@ -417,7 +417,7 @@ td.up{color:var(--ok)} td.down{color:#ff9a7a}
       <button class="small" id="clearSounds">Remove dropped sounds</button>
     </div>
     <p class="help">Plays the sound for the movement this page is showing. One sound at a time: a new movement cuts the old one. Quick moves play once; lasting ones loop. Drop a WAV, MP3, OGG, or M4A on a slot, or name a file in <code>sampler/sounds/</code> like <code>07-jump.wav</code>. A dropped file stays in this browser and wins over the folder. Dancer's pose jump, dancer's pose hop-spin, and foot tap stay as slots so those sounds are not lost. This page does not detect them as their own movement; Test plays the slot.</p>
-    <p class="help">Sound is on from your first click on the page; the button turns it off and on. A background song starts with it; <b>Background song</b> picks which one (this browser remembers the choice). <i>Original</i>: five 8-second loops from <code>sampler/TUI-Sounds-main-sounds/1_song-layers/</code> (melody, hi-hats, kick and bass, clap, chord stabs). <i>New</i>: four 8-second loops from <code>sampler/new-sounds/1_loops/</code> (drums, bass, vocals melody, chords Am F C G). Either way the loops start together and one more layer fades in every 8 s, then the full song keeps looping. Switching fades the playing song out and builds the other up from its first layer. Movement sounds play on top of it. Once walking is recognised (on the second step), every left and right step plays the next piano note from <code>2_player-piano/</code> (C, D, E, G, A, then back to C). The notes are for walking only: any other movement, running included, stops them, and the next walk starts again on C. A side swing plays the next guitar hit from <code>TUI-Sounds-main-sounds/3_player-guitar/</code> as soon as that foot swings outward (jump_hit-1-G, 2-C, 2-G, 3-F, then back to the first). It does not wait for a step or a landing, and the foot coming back does not play one. The next side swing starts again on the first hit. Each stomp, left or right, plays a drum from <code>new-sounds/2_drums/</code>, going down the list and back up (hi-hat, kick, snare, kick, hi-hat …); standing still between stomps keeps the place, any other movement starts it over at the hi-hat. Each spin plays a piano run: notes going down for a left spin, up for a right spin, once per body spin (the second shoe's report of the same turn is skipped); a new spin restarts it. Each jump (both feet or one foot) plays the next of seven piano hits, then starts again at the first; standing still between jumps keeps the count, any other movement starts it over. Dancer's pose phase 1 plays vocal notes A, B, C, D, E, then G from <code>new-sounds/4_vocal-notes/</code>, and keeps looping those six while the foot stays in phase 1. The next note starts after 0.3 s, which is how long the voice sounds (each file is 0.6 s, and the rest is silence), so they follow without a gap. Leaving phase 1 stops them. Phase 2 plays <code>09-dancer</code> once. The sole-up pose, the one with the foot already flipped up, plays that same sound once and does not play it again when phase 2 already did. A pose that drops out for under 1.5 s and comes back does not replay it. Feet to sky works the same way with <code>sky_chord-glide_Am-F-C-G-C_twinkles</code>: once when the move is detected, not again for its stages; it rings on while you hold or stand still and fades out when another movement's sound starts. Slots with no file are silent unless <b>Beep when a slot has no file</b> is ticked. <b>Background music</b> turns only the song down; all the way left is Off, which stops it, and moving it up starts the song again. Movement sounds stay at full volume either way.</p>
+    <p class="help">Sound is on from your first click on the page; the button turns it off and on. A background song starts with it; <b>Background song</b> picks which one (this browser remembers the choice). <i>Original</i>: five 8-second loops from <code>sampler/TUI-Sounds-main-sounds/1_song-layers/</code> (melody, hi-hats, kick and bass, clap, chord stabs). <i>New</i>: four 8-second loops from <code>sampler/new-sounds/1_loops/</code> (drums, bass, vocals melody, chords Am F C G). Either way the loops start together and one more layer fades in every 8 s, then the full song keeps looping. Switching fades the playing song out and builds the other up from its first layer. Movement sounds play on top of it. Once walking is recognised (on the second step), every left and right step plays the next piano note from <code>2_player-piano/</code> (C, D, E, G, A, then back to C). Running plays those same notes, one per step, at 1.4 times speed. Any other movement stops them, and the next walk or run starts again on C. A side swing plays the next guitar hit from <code>TUI-Sounds-main-sounds/3_player-guitar/</code> as soon as that foot swings outward (jump_hit-1-G, 2-C, 2-G, 3-F, then back to the first). It does not wait for a step or a landing, and the foot coming back does not play one. The next side swing starts again on the first hit. Each stomp, left or right, plays a drum from <code>new-sounds/2_drums/</code>, going down the list and back up (hi-hat, kick, snare, kick, hi-hat …); standing still between stomps keeps the place, any other movement starts it over at the hi-hat. Each spin plays a piano run: notes going down for a left spin, up for a right spin, once per body spin (the second shoe's report of the same turn is skipped); a new spin restarts it. Each jump (both feet or one foot) plays the next of seven piano hits, then starts again at the first; standing still between jumps keeps the count, any other movement starts it over. Dancer's pose phase 1 plays vocal notes A, B, C, D, E, then G from <code>new-sounds/4_vocal-notes/</code>, and keeps looping those six while the foot stays in phase 1. The next note starts after 0.3 s, which is how long the voice sounds (each file is 0.6 s, and the rest is silence), so they follow without a gap. Leaving phase 1 stops them. Phase 2 plays <code>09-dancer</code> once. The sole-up pose, the one with the foot already flipped up, plays that same sound once and does not play it again when phase 2 already did. A pose that drops out for under 1.5 s and comes back does not replay it. Feet to sky works the same way with <code>sky_chord-glide_Am-F-C-G-C_twinkles</code>: once when the move is detected, not again for its stages; it rings on while you hold or stand still and fades out when another movement's sound starts. Slots with no file are silent unless <b>Beep when a slot has no file</b> is ticked. <b>Background music</b> turns only the song down; all the way left is Off, which stops it, and moving it up starts the song again. Movement sounds stay at full volume either way.</p>
     <div class="slots" id="slots"></div>
   </section>
 </main>
@@ -2301,6 +2301,8 @@ function playMovement(key){
   if (!key || !soundStarted) return;
   // Walking has no slot sound of its own: each step plays a piano note (updateStepNotes).
   if (key === 'walk'){ soundStatus('Walking: a piano note on each step'); return; }
+  // Running uses those same notes, one per step, at a faster rate. Not the run slot file.
+  if (key === 'run'){ soundStatus('Running: the walking notes, faster, one per step'); return; }
   // Side step has no slot sound of its own either: each side step plays a guitar hit (updateSideNotes).
   if (key === 'side'){ soundStatus('Side swing: a guitar hit when the leg swings out'); return; }
   // Dancer's pose plays 09-dancer once, at a fixed volume and normal speed. It runs on its
@@ -2423,16 +2425,18 @@ function updateSound(m){
   updateSideNotes(m);
   highlightSound(m && m.sound);
 }
-// ---------- walking: one piano note per step ----------
+// ---------- walking and running: one piano note per step ----------
 // Sound only: reads the movement this page shows and the existing steps list,
-// and changes nothing about how walking or steps are detected.
+// and changes nothing about how walking, running or steps are detected.
 // While walking, each newly recorded step plays the next note, C D E G A, then
-// back to C. Steps from before walking was recognised don't play. When walking
-// ends (still or any other movement), the notes still ringing fade out.
+// back to C, at normal speed. Running plays those same files at STEP_RUN_RATE,
+// one per run step: quicker, and a bit higher. Steps from before the gait is
+// recognised don't play. When that gait ends, the notes still ringing fade out.
 const STEP_FOLDER = 'TUI-Sounds-main-sounds/2_player-piano/';
 const STEP_NOTES = ['step_note-1-C', 'step_note-2-D', 'step_note-3-E', 'step_note-4-G', 'step_note-5-A'];
 const STEP_GAIN = 2;   // the notes are about 8 dB quieter than the full song, so lift them to sit on top
-let stepBuffers = [], stepNotesLoading = false, stepWalking = false, stepNoteIdx = 0, stepVoices = [];
+const STEP_RUN_RATE = 1.4;   // a run version of the walk note: clearly faster, and higher, without becoming a different note
+let stepBuffers = [], stepNotesLoading = false, stepNoteMode = '', stepNoteIdx = 0, stepVoices = [];
 async function loadStepNotes(){
   if (stepNotesLoading) return;
   stepNotesLoading = true;
@@ -2444,19 +2448,23 @@ async function loadStepNotes(){
     }catch(e){ soundStatus(`Walking note ${name} did not load.`); return null; }
   }));
 }
-function playStepNote(i){
+function playStepNote(i, rate, slotKey){
   const buffer = stepBuffers[i];
   if (!buffer || !soundStarted) return;
   const ctx = ensureAudio(), src = ctx.createBufferSource(), g = ctx.createGain();
-  src.buffer = buffer; g.gain.value = STEP_GAIN * slots.walk.vol / 100;
+  const slot = slots[slotKey] || slots.walk;
+  src.buffer = buffer; src.playbackRate.value = rate; g.gain.value = STEP_GAIN * slot.vol / 100;
   src.connect(g); g.connect(soundMaster); src.start();
   const voice = {src, g};
   stepVoices.push(voice);
   src.onended = () => { stepVoices = stepVoices.filter(v => v !== voice); };
-  soundStatus(`Walking: ${STEP_NOTES[i].replace(/^step_note-\d-/, '')} (note ${i + 1} of ${STEP_NOTES.length})`);
+  const name = STEP_NOTES[i].replace(/^step_note-\d-/, '');
+  soundStatus(slotKey === 'run'
+    ? `Running: ${name} at ${rate}× (note ${i + 1} of ${STEP_NOTES.length})`
+    : `Walking: ${name} (note ${i + 1} of ${STEP_NOTES.length})`);
 }
-function nextStepNote(){
-  playStepNote(stepNoteIdx);
+function nextStepNote(rate, slotKey){
+  playStepNote(stepNoteIdx, rate || 1, slotKey || 'walk');
   stepNoteIdx = (stepNoteIdx + 1) % STEP_NOTES.length;
 }
 function stopStepNotes(){
@@ -2467,31 +2475,35 @@ function stopStepNotes(){
   }
   stepVoices = [];
 }
-// Notes are for walking only. Walking still needs its two steps to start (one foot,
-// then the other confirms it); that confirming step plays C. After that, every left
-// and every right landing plays the next note right away.
+// Walking still needs its two steps to start (one foot, then the other confirms it);
+// that confirming step plays C. After that, every left and every right landing plays
+// the next note right away. Running does the same with the same files, at STEP_RUN_RATE,
+// and its own sequence starts again on C.
 // The page's `steps` list holds each step until the other foot steps, then records
 // both at once, which would make the notes late and one per two steps. So this reads
 // `swings`, where each shoe's landing arrives as it happens. It only reads that list,
 // never changes it, and doesn't touch any detection.
-// Any other movement (still, run, jump, stomp, spin, side step, poses) or sound off:
-// no notes, ringing notes fade, and the next walk starts again on C.
+// Any other movement (still, jump, stomp, spin, side step, poses) or sound off:
+// no notes, ringing notes fade, and the next walk or run starts again on C.
 let swingSeen = 0;
 const isLanding = s => (s.kind === 'walk' || s.kind === 'small') && !s.move;
 function updateStepNotes(m){
-  const walking = soundStarted && !!m && m.sound === 'walk';
+  const mode = soundStarted && m && (m.sound === 'walk' || m.sound === 'run') ? m.sound : '';
   if (swings.length < swingSeen) swingSeen = swings.length;   // the list was cleared (new log or reset)
-  if (!walking){
-    if (stepWalking || stepVoices.length) stopStepNotes();
-    stepWalking = false; stepNoteIdx = 0; swingSeen = swings.length;
+  if (!mode){
+    if (stepNoteMode || stepVoices.length) stopStepNotes();
+    stepNoteMode = ''; stepNoteIdx = 0; swingSeen = swings.length;
     return;
   }
-  if (!stepWalking){ stepWalking = true; stepNoteIdx = 0; }
+  if (stepNoteMode !== mode){
+    if (stepVoices.length) stopStepNotes();
+    stepNoteMode = mode; stepNoteIdx = 0;
+  }
   if (swings.length === swingSeen) return;
   const fresh = swings.slice(swingSeen);
   swingSeen = swings.length;
   // One note per check, so a saved log that adds many landings at once doesn't fire a burst.
-  if (fresh.some(isLanding)) nextStepNote();
+  if (fresh.some(isLanding)) nextStepNote(mode === 'run' ? STEP_RUN_RATE : 1, mode);
 }
 // ---------- side swing: one guitar hit per outward swing ----------
 // The hit plays when SideSwing recognizes the leg swinging out. It does not read
@@ -2827,6 +2839,7 @@ function playJump(key){
 function testSound(key){
   if (!soundStarted){ soundStatus(soundOn ? 'Starting sound…' : 'Sound is off. Press Sound off to turn it on.'); if (!soundOn) return; startSound().catch(() => {}); }
   if (key === 'walk'){ highlightSound(key); nextStepNote(); return; }
+  if (key === 'run'){ highlightSound(key); nextStepNote(STEP_RUN_RATE, 'run'); return; }
   if (key === 'side'){ highlightSound(key); nextSideNote(); return; }
   if (key === 'raise'){
     if (!soundStarted){ soundStatus(soundOn ? 'Starting sound…' : 'Sound is off. Press Sound off to turn it on.'); if (!soundOn) return; startSound().catch(() => {}); }
@@ -2909,7 +2922,7 @@ function clearSlot(key){
 function drawSlot(key){
   const s = slots[key], el = $('slot-' + key); if (!el) return;
   const file = el.querySelector('[data-k="file"]');
-  const piano = {walk:'🎹 piano steps: C D E G A', side:'🎸 guitar side swings: G C G F', stomp:'🥁 drums: hi-hat kick snare kick …', spin:'🎹 piano spins: left ↓ / right ↑', jump:'🎹 piano jump hits 1–7 (shared)', hop:'🎹 piano jump hits 1–7 (shared)', dancer:'🎤 phase 1: A B C D E G, looping. Phase 2 and the sole-up pose: 09-dancer once', sky:'🎹 sky chord glide (plays once when feet to sky is detected)', raise:'🎹 side raise chords: F G Am C, each one finishes before the next'}[key];
+  const piano = {walk:'🎹 piano steps: C D E G A', run:'🎹 same walking notes, at 1.4×, one per step', side:'🎸 guitar side swings: G C G F', stomp:'🥁 drums: hi-hat kick snare kick …', spin:'🎹 piano spins: left ↓ / right ↑', jump:'🎹 piano jump hits 1–7 (shared)', hop:'🎹 piano jump hits 1–7 (shared)', dancer:'🎤 phase 1: A B C D E G, looping. Phase 2 and the sole-up pose: 09-dancer once', sky:'🎹 sky chord glide (plays once when feet to sky is detected)', raise:'🎹 side raise chords: F G Am C, each one finishes before the next'}[key];
   if (piano){
     el.classList.add('filled'); file.classList.remove('empty');
     file.textContent = piano;
