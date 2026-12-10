@@ -1509,50 +1509,72 @@
   // left foot goes out to the left. The height is the forward/back value on the
   // page, which is pitch, and it decreases as the leg rises. Each of the four
   // lines crossed on the way up is the next chord, low to high. The first line
-  // is flat (0°). It arms once the foot has rolled out past 6° and stayed quiet.
-  // There is no upper cap on that tilt: a slow raise with the toes still up rolls
-  // past 12° before a short hold would finish. A side swing is quiet for under
-  // 600 ms, and standing sway stays under 6°. Coming back down does not play
-  // them again. A front lift pitches down with the shoe still upright, so it
-  // is not this.
+  // is flat (0°). Crossing it is enough: the foot does not have to hold there.
+  // It arms on the way out, while the tilt is still slow. A side swing is told
+  // apart by how it gets there, not by a wait: the tilt flicks (faster than
+  // about 24 °/s) or the gyro was already up in the last 0.7 s. Standing sway
+  // stays under 6°. Once a raise has started, a wobble under 64 °/s does not
+  // skip a line. A harder flick does. Coming back down does not play them
+  // again. A front lift pitches down with the shoe still upright, so it is not this.
   class SideRaise {
     constructor(onCheckpoint) {
       this.onCheckpoint = onCheckpoint || (() => {});
       this.pitch = [0, -4, -6, -8]; // forward/back, degrees, more negative is higher
       this.roll = 6;                 // sideways tilt past this is out to that foot's own side
-      this.gyro = 48;                // a side swing is at least this fast, so a raise stays under it
-      this.armMs = 600;              // quiet and outward this long; a side swing does not stay that quiet
+      this.gyro = 80;                // above this right now, the foot is swinging, not starting a raise
+      this.lineGyro = 64;            // a line still counts through a wobble; a hard flick is faster than this
+      this.swingGyro = 80;           // a side swing already went this fast in the last 0.7 s
+      this.rollRate = 24;            // °/s. A raise rolls out slower than this; a swing flicks past it
       this.margin = 4;               // roll has to lead pitch by this, or the lift is to the front
       this.feet = { L: this._blank(), R: this._blank() };
       this.done = [];
     }
-    _blank() { return { outSince: null, inSince: null, roll0: null, seenIn: false, active: null }; }
+    _blank() { return { inSince: null, roll0: null, seenIn: false, active: null, hist: [] }; }
     _out(foot, roll) { return foot === 'R' ? roll >= this.roll : roll <= -this.roll; }
     _sideways(roll, pitch) { return Math.abs(roll) >= Math.abs(pitch) + this.margin; }
+    // How fast the tilt is moving outward, from a sample about 0.2 s ago.
+    // Positive is further out. A swing is a flick; a raise is a slow roll.
+    _outRate(foot, k, t, roll) {
+      const ago = k.hist.filter(x => t - x.t >= 160);
+      const prev = ago.length ? ago[ago.length - 1] : null;
+      if (!prev || t - prev.t < 80) return null;
+      const dt = (t - prev.t) / 1000;
+      return foot === 'R' ? (roll - prev.roll) / dt : (prev.roll - roll) / dt;
+    }
+    _swung(k, t) {
+      return k.hist.some(x => t - x.t <= 700 && x.gyro >= this.swingGyro);
+    }
     push(foot, s) {
       const k = this.feet[foot];
       if (!k) return;
       const roll = s.roll || 0, pitch = s.pitch || 0, gyro = s.gyro || 0;
+      k.hist.push({ t: s.t, roll, gyro });
+      while (k.hist.length && k.hist[0].t < s.t - 800) k.hist.shift();
       const outward = this._out(foot, roll);
       if (!outward) {
         k.seenIn = true;
         if (k.inSince == null) k.inSince = s.t;
         if (k.active && s.t - k.inSince >= 200) this._end(foot, k.inSince);
-        if (!k.active) { k.outSince = null; k.roll0 = null; }
+        if (!k.active) k.roll0 = null;
         return;
       }
       k.inSince = null;
       // A foot that is already out when the log starts has not begun a raise.
       if (!k.seenIn) return;
-      const quiet = gyro < this.gyro && this._sideways(roll, pitch);
+      const side = this._sideways(roll, pitch);
+      const rising = k.roll0 == null || (foot === 'R' ? roll >= k.roll0 - 2 : roll <= k.roll0 + 2);
+      k.roll0 = roll;
       if (!k.active) {
-        // Arm on the way out. Coming back in, or a fast swing, does not hold still long enough.
-        const rising = k.roll0 == null || (foot === 'R' ? roll >= k.roll0 - 2 : roll <= k.roll0 + 2);
-        if (!(quiet && rising)) { k.outSince = null; k.roll0 = null; return; }
-        if (k.outSince == null) { k.outSince = s.t; k.roll0 = roll; }
-        if (s.t - k.outSince < this.armMs) return;
+        const rate = this._outRate(foot, k, s.t, roll);
+        // No hold. One slow outward sample starts it. A swing was already fast,
+        // or the tilt is flicking, so it does not start.
+        if (!(gyro < this.gyro && side && rising && rate != null && rate <= this.rollRate && rate >= -8 && !this._swung(k, s.t))) return;
         k.active = { foot, from: s.t, level: 0, checkpoints: [] };
-      } else if (!quiet) return;
+      } else if (pitch > 12) {
+        // Toes up this far is not the side raise. Drop it so the snap back down
+        // does not play the chords.
+        this._end(foot, s.t); return;
+      } else if (!(side && gyro < this.lineGyro)) return;
       const a = k.active;
       while (a.level < this.pitch.length && pitch <= this.pitch[a.level]) {
         const ev = { foot, t: s.t, n: a.level + 1, pitch, roll };
@@ -1565,7 +1587,6 @@
       const k = this.feet[foot];
       const a = k.active;
       k.active = null;
-      k.outSince = null;
       if (!a || a.level < 1) return;
       a.to = t;
       this.done.push(a);
