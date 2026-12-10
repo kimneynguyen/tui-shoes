@@ -224,7 +224,7 @@ td.up{color:var(--ok)} td.down{color:#ff9a7a}
 
   <section class="panel" id="raisePanel" data-live>
     <h2>Side raise <span class="help" style="margin:0 0 0 auto">Slow lift out to the side. Not a side swing.</span></h2>
-    <p class="help" style="margin:0 0 8px">The leg lifts slowly out to its own side: the right foot out to the right, the left foot out to the left. A side swing is the quick version of that swing and is unchanged. This one is slow, so the sideways push stays near zero. The direction is the sideways tilt, roll: positive on the right foot, negative on the left. The height is forward/back, the pitch chart, and it decreases as the leg rises. Crossing <b>0°, −4°, −6°, then −8°</b> on the way up plays the next chord, F, G, Am, then C. The first chord plays once the foot has started out to the side, so standing sway does not play it. Passing a line is enough; the foot does not have to hold there. Each chord plays through, and the next starts when that one finishes. A pause does not start the same chord again. Coming back down does not play them again. A leg lifted to the front pitches down with the shoe still upright, so it stays feet to sky.</p>
+    <p class="help" style="margin:0 0 8px">The leg lifts slowly out to its own side: the right foot out to the right, the left foot out to the left. A side swing is the quick version of that swing and is unchanged. This one is slow, so the sideways push stays near zero. The direction is the sideways tilt, roll: positive on the right foot, negative on the left. Crossing outward roll <b>8°, 24°, 40°, then 54°</b> plays the next chord, F, G, Am, then C. The left foot uses the same angles the other way. The first chord plays as soon as the foot has started out, so standing sway does not play it. Passing a line is enough; the foot does not have to hold there. The next chord starts 1.2 s into the one that is playing, so only the quiet tail overlaps. A pause does not start the same chord again. Coming back down does not play them again. A leg lifted to the front pitches down with the shoe still upright, so it stays feet to sky.</p>
   </section>
 
   <section class="panel" id="fbPanel" data-live>
@@ -652,7 +652,8 @@ function onRaise(e){
   e.shownAt = mode === 'live' && liveT0 ? performance.now() - liveT0 : e.t;
   if (mode === 'live'){
     const chord = ['F', 'G', 'Am', 'C'][e.n - 1];
-    logEvent(e.foot, `SIDE RAISE ${sideName(e.foot)} foot, chord ${e.n} of 4 (${chord}): forward/back ${e.pitch}°, roll ${Math.round(e.roll)}°`);
+    const out = Math.round(e.foot === 'R' ? e.roll : -e.roll);
+    logEvent(e.foot, `SIDE RAISE ${sideName(e.foot)} foot, chord ${e.n} of 4 (${chord}): roll ${out}° out, forward/back ${e.pitch}°`);
     if (soundStarted) updateSound(movement());
   }
   scheduleDraw();
@@ -1452,9 +1453,11 @@ function movement(){
     nowInfo.raise = raise;
     const chord = ['F', 'G', 'Am', 'C'][raise.level - 1];
     const way = raise.foot === 'R' ? 'to the right' : 'to the left';
+    const out = Math.round(raise.foot === 'R' ? raise.roll : -raise.roll);
+    const line = sideRaise.lines[raise.level - 1];
     return {cls:'raise', sound:'raise', chord: raise.level, soundId: raise.at,
       text:`Side raise, ${sideName(raise.foot)} foot, chord ${raise.level} of 4`,
-      why:`${NAME[raise.foot]} foot is out ${way}. Forward/back ${raise.pitch}°, past the chord ${raise.level} line. Roll ${Math.round(raise.roll)}°. The chord is ${chord}.` + note};
+      why:`${NAME[raise.foot]} foot is out ${way}. Roll ${out}°, past the ${line}° line. The chord is ${chord}.` + note};
   }
   // A decision comes about 1.5 s after the landing; hold it 2.5 s from when it shows.
   const recentHop = hopEvents.filter(e => nowRel - e.shownAt <= 2500);
@@ -2755,15 +2758,17 @@ async function loadStompSounds(){
   }));
 }
 // ---------- side raise: F, G, Am, C as the leg rises, low to high ----------
-// Each chord is 2.1 s and decays to silence. The next chord waits until the one
-// that is sounding has finished, then starts. Several checkpoints crossed during
-// one chord play in order, one after another. A pause does not start the same
-// chord again. The foot coming down does not cut one that has started. Another
-// movement's sound still takes over, and stops the queue.
+// Each chord is 2.1 s. The loud part is over by about 1.2 s and the rest is the
+// quiet tail. The next chord starts then, so the tail overlaps and the loud part
+// does not. Several checkpoints crossed during one chord play in order, one
+// after another. A pause does not start the same chord again. The foot coming
+// down does not cut one that has started. Another movement's sound still takes
+// over, and stops the queue.
 const RAISE_FILES = ['chord-2-F.wav', 'chord-4-G.wav', 'chord-1-Am.wav', 'chord-3-C.wav'];
 const RAISE_NAMES = ['F', 'G', 'Am', 'C'];
 const RAISE_GAIN = 1.15;
 const RAISE_RATE = 1;
+const RAISE_NEXT = 1.2; // seconds into the current chord before the next one starts
 let raiseBuffers = [], raiseLoading = false, raiseChain = [], raisePreview = 0;
 async function loadRaiseSounds(){
   if (raiseLoading) return;
@@ -2796,7 +2801,8 @@ function playRaiseChord(n){
   g.gain.setValueAtTime(0.0001, start);
   g.gain.exponentialRampToValueAtTime(vol, start + 0.02);
   src.start(start);
-  const item = {src, g, n, until: start + dur};
+  // The buffer plays out. The next chord is allowed in once the loud part is over.
+  const item = {src, g, n, until: start + Math.min(RAISE_NEXT, dur)};
   raiseChain.push(item);
   if (!soundPlaying || soundPlaying.key === 'raise') soundPlaying = {key:'raise', src: raiseChain[0].src, g: raiseChain[0].g};
   src.onended = () => {
@@ -2922,7 +2928,7 @@ function clearSlot(key){
 function drawSlot(key){
   const s = slots[key], el = $('slot-' + key); if (!el) return;
   const file = el.querySelector('[data-k="file"]');
-  const piano = {walk:'🎹 piano steps: C D E G A', run:'🎹 same walking notes, at 1.4×, one per step', side:'🎸 guitar side swings: G C G F', stomp:'🥁 drums: hi-hat kick snare kick …', spin:'🎹 piano spins: left ↓ / right ↑', jump:'🎹 piano jump hits 1–7 (shared)', hop:'🎹 piano jump hits 1–7 (shared)', dancer:'🎤 phase 1: A B C D E G, looping. Phase 2 and the sole-up pose: 09-dancer once', sky:'🎹 sky chord glide (plays once when feet to sky is detected)', raise:'🎹 side raise chords: F G Am C, each one finishes before the next'}[key];
+  const piano = {walk:'🎹 piano steps: C D E G A', run:'🎹 same walking notes, at 1.4×, one per step', side:'🎸 guitar side swings: G C G F', stomp:'🥁 drums: hi-hat kick snare kick …', spin:'🎹 piano spins: left ↓ / right ↑', jump:'🎹 piano jump hits 1–7 (shared)', hop:'🎹 piano jump hits 1–7 (shared)', dancer:'🎤 phase 1: A B C D E G, looping. Phase 2 and the sole-up pose: 09-dancer once', sky:'🎹 sky chord glide (plays once when feet to sky is detected)', raise:'🎹 side raise chords: F G Am C, the next starts 1.2 s in'}[key];
   if (piano){
     el.classList.add('filled'); file.classList.remove('empty');
     file.textContent = piano;

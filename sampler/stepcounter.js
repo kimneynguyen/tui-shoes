@@ -1506,21 +1506,27 @@
   // swing, which is the quick outward swing. A slow raise does not shove, so the
   // sideways push stays near zero. The direction is the sideways tilt: roll goes
   // positive when the right foot goes out to the right, and negative when the
-  // left foot goes out to the left. The height is the forward/back value on the
-  // page, which is pitch, and it decreases as the leg rises. Each of the four
-  // lines crossed on the way up is the next chord, low to high. The first line
-  // is flat (0°). Crossing it is enough: the foot does not have to hold there.
-  // It arms on the way out, while the tilt is still slow. A side swing is told
-  // apart by how it gets there, not by a wait: the tilt flicks (faster than
-  // about 24 °/s) or the gyro was already up in the last 0.7 s. Standing sway
-  // stays under 6°. Once a raise has started, a wobble under 64 °/s does not
-  // skip a line. A harder flick does. Coming back down does not play them
-  // again. A front lift pitches down with the shoe still upright, so it is not this.
+  // left foot goes out to the left. The height is that outward roll. Each of the four
+  // lines crossed on the way out is the next chord, low to high. The lines are
+  // outward roll, the same angles each way: positive on the right foot, negative
+  // on the left. The first line is 8°. Standing sway stays under 6°, and a
+  // one-sample poke to 7° showed up in a walk, so 8° is the earliest start
+  // that is still the foot going out. The foot does not have to hold there.
+  // A normal raise on these logs rolls out to at least 57°, so 54° is the
+  // last line and every one of them reaches it. The steps are 16°, 16°, and 14°.
+  // It arms while the foot is still crossing that first line. A foot that is
+  // already rolled out, such as a pose on the way down, does not start.
+  // The tilt is still slow when it arms. A side swing is told apart by how it gets
+  // there, not by a wait: the tilt flicks (faster than about 24 °/s) or the
+  // gyro was already up in the last 0.7 s. Once a raise has started, a wobble
+  // under 64 °/s does not skip a line. A harder flick does. Coming back in
+  // does not play them again. A front lift pitches down with the shoe still
+  // upright, so it is not this.
   class SideRaise {
     constructor(onCheckpoint) {
       this.onCheckpoint = onCheckpoint || (() => {});
-      this.pitch = [0, -4, -6, -8]; // forward/back, degrees, more negative is higher
-      this.roll = 6;                 // sideways tilt past this is out to that foot's own side
+      this.lines = [8, 24, 40, 54]; // outward roll, degrees. Right foot positive, left foot negative
+      this.roll = this.lines[0];     // past the first line is out. A raise starts on this crossing
       this.gyro = 80;                // above this right now, the foot is swinging, not starting a raise
       this.lineGyro = 64;            // a line still counts through a wobble; a hard flick is faster than this
       this.swingGyro = 80;           // a side swing already went this fast in the last 0.7 s
@@ -1568,7 +1574,10 @@
         const rate = this._outRate(foot, k, s.t, roll);
         // No hold. One slow outward sample starts it. A swing was already fast,
         // or the tilt is flicking, so it does not start.
-        if (!(gyro < this.gyro && side && rising && rate != null && rate <= this.rollRate && rate >= -8 && !this._swung(k, s.t))) return;
+        const outNow = foot === 'R' ? roll : -roll;
+        // Start on the crossing itself. Past the first line by more than 4°, the
+        // foot was already out (a pose settling) and this is not the start.
+        if (!(outNow <= this.lines[0] + 4 && gyro < this.gyro && side && rising && pitch <= 12 && rate != null && rate <= this.rollRate && rate >= -8 && !this._swung(k, s.t))) return;
         k.active = { foot, from: s.t, level: 0, checkpoints: [] };
       } else if (pitch > 12) {
         // Toes up this far is not the side raise. Drop it so the snap back down
@@ -1576,8 +1585,9 @@
         this._end(foot, s.t); return;
       } else if (!(side && gyro < this.lineGyro)) return;
       const a = k.active;
-      while (a.level < this.pitch.length && pitch <= this.pitch[a.level]) {
-        const ev = { foot, t: s.t, n: a.level + 1, pitch, roll };
+      const out = foot === 'R' ? roll : -roll;
+      while (a.level < this.lines.length && out >= this.lines[a.level]) {
+        const ev = { foot, t: s.t, n: a.level + 1, pitch, roll, out };
         a.checkpoints.push(ev);
         a.level = ev.n;
         this.onCheckpoint(ev);
