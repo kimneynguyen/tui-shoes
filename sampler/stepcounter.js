@@ -1501,7 +1501,85 @@
     }
   }
 
-  const api = { StepCounter, SpinTracker, DancerTracker, HopStompTracker, SkyTracker, ForwardPairs, PosePhases, SideSwing, DEFAULTS, parseLog, median, classify, decideGait };
+  // A side raise: the leg lifts slowly out to its own side. Separate from a side
+  // swing, which is the quick outward swing. A slow raise does not shove, so the
+  // sideways push stays near zero. The direction is the sideways tilt: roll goes
+  // positive when the right foot goes out to the right, and negative when the
+  // left foot goes out to the left. The height is the forward/back value on the
+  // page, which is pitch, and it decreases as the leg rises. Each of the four
+  // lines crossed on the way up is the next chord. Coming back down does not
+  // play them again. A front lift pitches down with the shoe still upright, so
+  // it is not this.
+  class SideRaise {
+    constructor(onCheckpoint) {
+      this.onCheckpoint = onCheckpoint || (() => {});
+      this.pitch = [-2, -4, -6, -8]; // forward/back, degrees, more negative is higher
+      this.roll = 12;                 // sideways tilt past this is out to that foot's own side
+      this.gyro = 48;                 // a side swing is at least this fast, so a raise stays under it
+      this.armMs = 300;               // the foot has to be out and quiet this long before the first chord
+      this.margin = 4;                // roll has to lead pitch by this, or the lift is to the front
+      this.feet = { L: this._blank(), R: this._blank() };
+      this.done = [];
+    }
+    _blank() { return { outSince: null, inSince: null, active: null }; }
+    _out(foot, roll) { return foot === 'R' ? roll >= this.roll : roll <= -this.roll; }
+    _sideways(roll, pitch) { return Math.abs(roll) >= Math.abs(pitch) + this.margin; }
+    push(foot, s) {
+      const k = this.feet[foot];
+      if (!k) return;
+      const roll = s.roll || 0, pitch = s.pitch || 0, gyro = s.gyro || 0;
+      const outward = this._out(foot, roll);
+      if (!outward) {
+        if (k.inSince == null) k.inSince = s.t;
+        if (k.active && s.t - k.inSince >= 200) this._end(foot, k.inSince);
+        if (!k.active) k.outSince = null;
+        return;
+      }
+      k.inSince = null;
+      const quiet = gyro < this.gyro && this._sideways(roll, pitch);
+      if (!quiet) {
+        if (!k.active) k.outSince = null;
+        return;
+      }
+      if (k.outSince == null) k.outSince = s.t;
+      if (!k.active) {
+        if (s.t - k.outSince < this.armMs) return;
+        k.active = { foot, from: s.t, level: 0, checkpoints: [] };
+      }
+      const a = k.active;
+      while (a.level < this.pitch.length && pitch <= this.pitch[a.level]) {
+        const ev = { foot, t: s.t, n: a.level + 1, pitch, roll };
+        a.checkpoints.push(ev);
+        a.level = ev.n;
+        this.onCheckpoint(ev);
+      }
+    }
+    _end(foot, t) {
+      const k = this.feet[foot];
+      const a = k.active;
+      k.active = null;
+      k.outSince = null;
+      if (!a || a.level < 1) return;
+      a.to = t;
+      this.done.push(a);
+    }
+    // The raise still in progress, if it has reached a chord.
+    now() {
+      for (const f of ['L', 'R']) {
+        const a = this.feet[f].active;
+        if (a && a.level > 0) {
+          const last = a.checkpoints[a.checkpoints.length - 1];
+          return { foot: f, level: a.level, since: a.checkpoints[0].t, at: last.t, pitch: last.pitch, roll: last.roll };
+        }
+      }
+      return null;
+    }
+    finish(t) {
+      for (const f of ['L', 'R']) if (this.feet[f].active) this._end(f, t);
+    }
+  }
+
+  const api = { StepCounter, SpinTracker, DancerTracker, HopStompTracker, SkyTracker, ForwardPairs, PosePhases, SideSwing, SideRaise, DEFAULTS, parseLog, median, classify, decideGait };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.Steps = api;
 })(typeof window !== 'undefined' ? window : this);

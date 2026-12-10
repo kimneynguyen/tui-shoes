@@ -166,7 +166,7 @@ td.up{color:var(--ok)} td.down{color:#ff9a7a}
       <select id="tlSpan" title="How much time the timeline shows"><option value="30000">Last 30 s</option><option value="60000" selected>Last 1 min</option><option value="300000">Last 5 min</option><option value="0">Since connecting</option></select></h2>
     <div class="tiles" id="tiles"></div>
     <canvas id="tlCv"></canvas>
-    <div class="legend"><span>One lane per movement. Bars: walking and running, one bar for the whole time that gait is detected (the tiles count those steps, left and right), the dancer's pose (letter = the raised foot, sole to the sky) and feet to sky (brighter for each stage; the number is the stage). Dots: each side swing, spin, stomp and jump, with the shoe inside: L left, R right, B both feet. The right edge is now. A checked log shows here too.</span></div>
+    <div class="legend"><span>One lane per movement. Bars: walking and running, one bar for the whole time that gait is detected (the tiles count those steps, left and right), the dancer's pose (letter = the raised foot, sole to the sky), feet to sky (brighter for each stage; the number is the stage) and a side raise (the number is the chord, 1 to 4). Dots: each side swing, spin, stomp and jump, with the shoe inside: L left, R right, B both feet. The right edge is now. A checked log shows here too.</span></div>
   </section>
 
   <section class="panel full">
@@ -220,6 +220,11 @@ td.up{color:var(--ok)} td.down{color:#ff9a7a}
       <label class="help" style="margin:0">Right shoe sign <select id="f_sideSignR"><option value="1">+1</option><option value="-1">−1</option></select></label>
     </div>
     <div class="scroll" style="margin-top:10px;max-height:200px"><table><thead><tr><th>Time</th><th>Shoe</th><th>Direction</th><th>Sideways</th></tr></thead><tbody id="sideBody"></tbody></table></div>
+  </section>
+
+  <section class="panel" id="raisePanel" data-live>
+    <h2>Side raise <span class="help" style="margin:0 0 0 auto">Slow lift out to the side. Not a side swing.</span></h2>
+    <p class="help" style="margin:0 0 8px">The leg lifts slowly out to its own side: the right foot out to the right, the left foot out to the left. A side swing is the quick version of that swing and is unchanged. This one is slow, so the sideways push stays near zero. The direction is the sideways tilt, roll: positive on the right foot, negative on the left. The height is forward/back, the pitch chart, and it decreases as the leg rises. Crossing <b>−2°, −4°, −6°, then −8°</b> on the way up plays the next chord, Am, F, C, then G. The chords overlap as the foot moves between them. Coming back down does not play them again. A leg lifted to the front pitches down with the shoe still upright, so it stays feet to sky.</p>
   </section>
 
   <section class="panel" id="fbPanel" data-live>
@@ -472,7 +477,7 @@ td.up{color:var(--ok)} td.down{color:#ff9a7a}
 </main>
 <script src="stepcounter.js"></script>
 <script>
-const { StepCounter, SpinTracker, DancerTracker, HopStompTracker, SkyTracker, ForwardPairs, PosePhases, SideSwing, DEFAULTS, parseLog, median, classify, decideGait } = window.Steps;
+const { StepCounter, SpinTracker, DancerTracker, HopStompTracker, SkyTracker, ForwardPairs, PosePhases, SideSwing, SideRaise, DEFAULTS, parseLog, median, classify, decideGait } = window.Steps;
 const SERVICE_UUID = '7b1e0001-5d2c-4c3b-9a41-50a1c5717e00';
 const DATA_UUID    = '7b1e0002-5d2c-4c3b-9a41-50a1c5717e00';
 const BLE_NAME = {L:'MusicShoe-L', R:'MusicShoe-R'};
@@ -638,8 +643,19 @@ function newCounters(){
   dancer.block = () => sky.stage > 0;
   sideSwings = [];
   sideSwing = new SideSwing(onSide);
+  sideRaise = new SideRaise(onRaise);
   gaitSegs = [];
   walkApproachTo = null;
+}
+
+function onRaise(e){
+  e.shownAt = mode === 'live' && liveT0 ? performance.now() - liveT0 : e.t;
+  if (mode === 'live'){
+    const chord = ['Am', 'F', 'C', 'G'][e.n - 1];
+    logEvent(e.foot, `SIDE RAISE ${sideName(e.foot)} foot, chord ${e.n} of 4 (${chord}): forward/back ${e.pitch}°, roll ${Math.round(e.roll)}°`);
+    if (soundStarted) updateSound(movement());
+  }
+  scheduleDraw();
 }
 
 function onSide(e){
@@ -791,7 +807,9 @@ function runReplay(name, text){
   for (const [f, s] of FEET.flatMap(f => rows[f].map(s => [f, s])).sort((a, b) => a[1].t - b[1].t)){
     counters[f].push(s); trackSpin(f, s); dancer.push(f, s); hopper.push(f, s); sky.push(f, s); poses.push(f, s);
     if (sideSwing) sideSwing.push(f, s);
+    if (sideRaise) sideRaise.push(f, s);
   }
+  if (sideRaise) sideRaise.finish(Math.max(0, ...FEET.map(f => rows[f].length ? rows[f][rows[f].length - 1].t : 0)));
   for (const f of FEET) counters[f].flush();
   hopper.flush();
   steps.sort((a, b) => a.t - b.t);
@@ -893,6 +911,7 @@ function ingest(foot, d){
   if (sky) sky.push(foot, s);
   if (poses) poses.push(foot, s);
   if (sideSwing) sideSwing.push(foot, s);
+  if (sideRaise) sideRaise.push(foot, s);
   if (Number.isFinite(s.events)){
     if (lastEvents[foot] !== null && s.events !== lastEvents[foot] && s.event === 1) shoeStomps[foot]++;
     lastEvents[foot] = s.events;
@@ -1428,6 +1447,15 @@ function movement(){
   if (dn.state === 'pose'){
     return {cls:'dancer', sound:'dancer', text:"Dancer's pose", why:`${NAME[dn.raised]} foot raised, sole to the sky (flip ${Math.round(dn.maxFlip)}°), standing on the ${sideName(dn.stand)} foot, held ${(dn.heldMs / 1000).toFixed(1)} s.` + note};
   }
+  const raise = sideRaise ? sideRaise.now() : null;
+  if (raise){
+    nowInfo.raise = raise;
+    const chord = ['Am', 'F', 'C', 'G'][raise.level - 1];
+    const way = raise.foot === 'R' ? 'to the right' : 'to the left';
+    return {cls:'raise', sound:'raise', chord: raise.level, soundId: raise.at,
+      text:`Side raise, ${sideName(raise.foot)} foot, chord ${raise.level} of 4`,
+      why:`${NAME[raise.foot]} foot is out ${way}. Forward/back ${raise.pitch}°, past the chord ${raise.level} line. Roll ${Math.round(raise.roll)}°. The chord is ${chord}.` + note};
+  }
   // A decision comes about 1.5 s after the landing; hold it 2.5 s from when it shows.
   const recentHop = hopEvents.filter(e => nowRel - e.shownAt <= 2500);
   if (recentHop.length){
@@ -1520,6 +1548,7 @@ const ICON = {
   jump: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V3M7 8l5-5 5 5M3 20h18"/></svg>',
   dancer: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="10" cy="4" r="2"/><path d="M10 6v7M10 13v8M10 13l6 2 2-6M5 9.5l5-1.5 4 1"/></svg>',
   sky: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 15V4M5 7l3-3 3 3M16 15V4M13 7l3-3 3 3M4 20h16"/></svg>',
+  raise: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21v-8M8 9l4-6 4 6M4 21h16"/></svg>',
 };
 const MOVE_UI = [
   {key:'walk', name:'Walk', color:'#4cc38a'},
@@ -1530,6 +1559,7 @@ const MOVE_UI = [
   {key:'jump', name:'Jump', color:'#e9ebf1'},
   {key:'dancer', name:"Dancer's pose", color:'#f2c94c'},
   {key:'sky', name:'Feet to sky', color:'#8fd8ff'},
+  {key:'raise', name:'Side raise', color:'#9be37a'},
 ];
 const tileCounts = {};
 function buildTiles(){
@@ -1599,6 +1629,11 @@ function movementTiles(){
   const skyHolds = sky ? sky.holds.map(h => h.heldMs).concat(sk.stage === 3 ? [sk.heldMs] : []) : [];
   const furthest = sky && sky.segs.length ? Math.max(...sky.segs.map(x => x.stage)) : 0;
   tiles.sky = {on: sk.stage > 0, st: sk.stage ? `stage ${sk.stage} of 3` : '', ct: skyHolds.length, sub: skyHolds.length ? `longest ${secs(Math.max(...skyHolds))}` : furthest ? `got to stage ${furthest}` : 'not yet'};
+  const raiseNow = nowInfo.raise;
+  const raiseLive = sideRaise ? FEET.map(f => sideRaise.feet[f].active).filter(a => a && a.level > 0) : [];
+  const raises = sideRaise ? sideRaise.done.concat(raiseLive) : [];
+  const raiseL = raises.filter(r => r && r.foot === 'L').length, raiseR = raises.filter(r => r && r.foot === 'R').length;
+  tiles.raise = {on: !!raiseNow, st: raiseNow ? `chord ${raiseNow.level} of 4` : '', ct: raises.length, sub: raises.length ? `left ${raiseL}, right ${raiseR}` : 'not yet'};
   return tiles;
 }
 function drawAll(){
@@ -1661,6 +1696,11 @@ function drawTimeline(){
   if (poses) for (const sg of poses.segs){
     if (sg.action !== 'dancer' && sg.action !== 'sky') continue;
     bar(sg.action, sg.from, sg.to === null ? nowT : sg.to, color[sg.action], 0.9, 'phase ' + sg.phase);
+  }
+  if (sideRaise){
+    const bars = sideRaise.done.slice();
+    for (const f of FEET){ const a = sideRaise.feet[f].active; if (a && a.level > 0) bars.push(a); }
+    for (const a of bars) bar('raise', a.checkpoints[0].t, a.to == null ? nowT : a.to, color.raise, 0.9, String(a.level));
   }
   if (sky) for (const sg of sky.segs){
     const to = sg.to === null ? nowT : sg.to;
@@ -2086,6 +2126,7 @@ const SOUNDS = [
   {key:'dspin',  n:11, name:"Dancer's pose hop-spin", kind:'event'},
   {key:'sky',    n:12, name:'Feet to sky',            kind:'state'},
   {key:'tap',    n:13, name:'Foot tap',               kind:'event'},
+  {key:'raise',  n:14, name:'Side raise',            kind:'event'},
 ];
 const SOUND = Object.fromEntries(SOUNDS.map(m => [m.key, m]));
 const SOUND_FOLDER = 'sounds/';
@@ -2241,6 +2282,7 @@ async function startSound(){
   loadSpinSounds().catch(() => {});
   loadJumpSounds().catch(() => {});
   loadStompSounds().catch(() => {});
+  loadRaiseSounds().catch(() => {});
   loadDancerSound().catch(() => {});
   loadSkySound().catch(() => {});
   await resumed;
@@ -2354,7 +2396,9 @@ function updateSound(m){
   const token = m && m.sound ? m.sound + (m.soundId != null ? ':' + m.soundId : '') : '';
   if (token !== soundToken){
     const forced = soundToken === '\0';
+    const leavingRaise = typeof soundToken === 'string' && soundToken.startsWith('raise') && !(m && m.sound === 'raise');
     soundToken = token;
+    if (leavingRaise) fadeRaise(0.2);
     if (!forced && m && m.sound) soundCounts[m.sound]++;
     if (soundStarted){
       if (m && m.sound && m.sound !== 'still' && m.sound !== 'jump' && m.sound !== 'hop') jumpIdx = 0;   // another movement: the next jump starts at hit 1
@@ -2362,6 +2406,7 @@ function updateSound(m){
       if (m && m.sound && m.sound !== 'still' && m.sound !== 'sky') stopSky();   // another movement's sound: the sky chord fades out
       if (m && (m.sound === 'jump' || m.sound === 'hop')) playJump(m.sound);
       else if (m && m.sound === 'stomp') playStomp();
+      else if (m && m.sound === 'raise') playRaiseChord(m.chord);
       else if (m && m.sound === 'spin') spinSound(m.soundId);
       else if (m && m.sound === 'dancer' && !dancerNew){ stopPlaying(); soundStatus("Dancer's pose: 09-dancer already played for this pose"); }
       else if (m && m.sound === 'sky' && !skyNew){ stopPlaying(); soundStatus('Feet to sky: chord glide already played for this move'); }
@@ -2369,6 +2414,7 @@ function updateSound(m){
       else { stopPlaying(); soundStatus('Sound on.'); }
     }
   }
+  if (m && m.sound === 'raise' && soundStarted) holdRaiseChord(m.chord);
   updateStepNotes(m);
   updateSideNotes(m);
   highlightSound(m && m.sound);
@@ -2619,6 +2665,71 @@ async function loadStompSounds(){
     }catch(e){ soundStatus(`Stomp drum ${name} did not load.`); return null; }
   }));
 }
+// ---------- side raise: Am, F, C, G as the leg rises ----------
+// Each chord is 2.1 s and decays to silence. A faster rise crossfades into the
+// next chord while the previous one is still sounding. A pause longer than the
+// chord starts the same chord again before it runs out, at the original pitch,
+// so there is no gap and no click.
+const RAISE_FILES = ['chord-1-Am.wav', 'chord-2-F.wav', 'chord-3-C.wav', 'chord-4-G.wav'];
+const RAISE_NAMES = ['Am', 'F', 'C', 'G'];
+const RAISE_GAIN = 1.15;
+const RAISE_RATE = 1;
+const RAISE_FADE = 0.22;
+let raiseBuffers = [], raiseLoading = false, raiseVoice = null, raisePreview = 0;
+async function loadRaiseSounds(){
+  if (raiseLoading) return;
+  raiseLoading = true;
+  raiseBuffers = await Promise.all(RAISE_FILES.map(async name => {
+    try{
+      const r = await fetch('new-sounds/5_chords/' + name);
+      if (!r.ok) throw new Error(r.status);
+      return await decodeAudio(await r.arrayBuffer());
+    }catch(e){ soundStatus('Side raise chord ' + name + ' did not load.'); return null; }
+  }));
+}
+function fadeRaise(seconds){
+  if (!raiseVoice) return;
+  const v = raiseVoice; raiseVoice = null;
+  const ctx = ensureAudio(), now = ctx.currentTime;
+  try{
+    v.g.gain.cancelScheduledValues(now);
+    v.g.gain.setValueAtTime(Math.max(v.g.gain.value, 0.0001), now);
+    v.g.gain.exponentialRampToValueAtTime(0.0001, now + seconds);
+    v.src.stop(now + seconds + 0.03);
+  }catch(e){}
+  if (soundPlaying && soundPlaying.src === v.src) soundPlaying = null;
+}
+function playRaiseChord(n){
+  const had = raiseVoice;
+  const ctx = ensureAudio(), now = ctx.currentTime;
+  if (had){
+    try{
+      had.g.gain.cancelScheduledValues(now);
+      had.g.gain.setValueAtTime(Math.max(had.g.gain.value, 0.0001), now);
+      had.g.gain.exponentialRampToValueAtTime(0.0001, now + RAISE_FADE);
+      had.src.stop(now + RAISE_FADE + 0.03);
+    }catch(e){}
+  }
+  const buffer = raiseBuffers[n - 1];
+  if (!buffer || !soundStarted){ raiseVoice = null; return; }
+  const src = ctx.createBufferSource(), g = ctx.createGain();
+  const vol = Math.max(0.0001, RAISE_GAIN * (slots.raise ? slots.raise.vol : 100) / 100);
+  src.buffer = buffer; src.playbackRate.value = RAISE_RATE;
+  src.connect(g); g.connect(soundMaster);
+  g.gain.setValueAtTime(0.0001, now);
+  g.gain.exponentialRampToValueAtTime(vol, now + (had ? RAISE_FADE : 0.04));
+  src.start(now);
+  const dur = buffer.duration / RAISE_RATE;
+  raiseVoice = {src, g, n, until: now + dur};
+  soundPlaying = {key:'raise', src, g};
+  src.onended = () => { if (raiseVoice && raiseVoice.src === src) raiseVoice = null; if (soundPlaying && soundPlaying.src === src) soundPlaying = null; };
+  soundStatus(`Side raise: chord ${n} of 4 (${RAISE_NAMES[n - 1]})`);
+}
+function holdRaiseChord(n){
+  if (!soundStarted || !raiseBuffers[n - 1] || !audioCtx) return;
+  if (raiseVoice && raiseVoice.n === n && raiseVoice.until - audioCtx.currentTime > 0.6) return;
+  playRaiseChord(n);
+}
 function playStomp(){
   stopPlaying();
   const pos = stompStep % STOMP_ORDER.length, i = STOMP_ORDER[pos], buffer = stompBuffers[i];
@@ -2647,6 +2758,15 @@ function testSound(key){
   if (!soundStarted){ soundStatus(soundOn ? 'Starting sound…' : 'Sound is off. Press Sound off to turn it on.'); if (!soundOn) return; startSound().catch(() => {}); }
   if (key === 'walk'){ highlightSound(key); nextStepNote(); return; }
   if (key === 'side'){ highlightSound(key); nextSideNote(); return; }
+  if (key === 'raise'){
+    if (!soundStarted){ soundStatus(soundOn ? 'Starting sound…' : 'Sound is off. Press Sound off to turn it on.'); if (!soundOn) return; startSound().catch(() => {}); }
+    soundHold = {key, until: performance.now() + 2200};
+    soundToken = 'test:' + key;
+    raisePreview = raisePreview % 4 + 1;
+    playRaiseChord(raisePreview);
+    highlightSound(key);
+    return;
+  }
   if (key === 'stomp'){
     soundHold = {key, until: performance.now() + 600};
     soundToken = 'test:' + key;
@@ -2719,7 +2839,7 @@ function clearSlot(key){
 function drawSlot(key){
   const s = slots[key], el = $('slot-' + key); if (!el) return;
   const file = el.querySelector('[data-k="file"]');
-  const piano = {walk:'🎹 piano steps: C D E G A', side:'🎸 guitar side swings: G C G F', stomp:'🥁 drums: hi-hat kick snare kick …', spin:'🎹 piano spins: left ↓ / right ↑', jump:'🎹 piano jump hits 1–7 (shared)', hop:'🎹 piano jump hits 1–7 (shared)', dancer:'🎹 09-dancer (plays once when the pose is detected)', sky:'🎹 sky chord glide (plays once when feet to sky is detected)'}[key];
+  const piano = {walk:'🎹 piano steps: C D E G A', side:'🎸 guitar side swings: G C G F', stomp:'🥁 drums: hi-hat kick snare kick …', spin:'🎹 piano spins: left ↓ / right ↑', jump:'🎹 piano jump hits 1–7 (shared)', hop:'🎹 piano jump hits 1–7 (shared)', dancer:'🎹 09-dancer (plays once when the pose is detected)', sky:'🎹 sky chord glide (plays once when feet to sky is detected)', raise:'🎹 side raise chords: Am F C G'}[key];
   if (piano){
     el.classList.add('filled'); file.classList.remove('empty');
     file.textContent = piano;
