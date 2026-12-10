@@ -1507,22 +1507,29 @@
   // positive when the right foot goes out to the right, and negative when the
   // left foot goes out to the left. The height is the forward/back value on the
   // page, which is pitch, and it decreases as the leg rises. Each of the four
-  // lines crossed on the way up is the next chord. Coming back down does not
-  // play them again. A front lift pitches down with the shoe still upright, so
-  // it is not this.
+  // lines crossed on the way up is the next chord, low to high. The first line
+  // is flat (0°), and it plays only once the foot has just started out: roll
+  // past 6° and still within 12°, held quiet. A side swing crosses that band
+  // too fast, and standing sway stays under 6°. Coming back down does not play
+  // them again. A front lift pitches down with the shoe still upright, so it
+  // is not this.
   class SideRaise {
     constructor(onCheckpoint) {
       this.onCheckpoint = onCheckpoint || (() => {});
-      this.pitch = [-2, -4, -6, -8]; // forward/back, degrees, more negative is higher
-      this.roll = 12;                 // sideways tilt past this is out to that foot's own side
-      this.gyro = 48;                 // a side swing is at least this fast, so a raise stays under it
-      this.armMs = 300;               // the foot has to be out and quiet this long before the first chord
-      this.margin = 4;                // roll has to lead pitch by this, or the lift is to the front
+      this.pitch = [0, -4, -6, -8]; // forward/back, degrees, more negative is higher
+      this.roll = 6;                 // sideways tilt past this is out to that foot's own side
+      this.rollStart = 12;           // the first chord arms only while the tilt is still this low
+      this.gyro = 48;                // a side swing is at least this fast, so a raise stays under it
+      this.armMs = 400;              // quiet in the starting band this long, so a swing's pass through does not count
+      this.margin = 4;               // roll has to lead pitch by this, or the lift is to the front
       this.feet = { L: this._blank(), R: this._blank() };
       this.done = [];
     }
-    _blank() { return { outSince: null, inSince: null, active: null }; }
+    _blank() { return { outSince: null, inSince: null, roll0: null, seenIn: false, active: null }; }
     _out(foot, roll) { return foot === 'R' ? roll >= this.roll : roll <= -this.roll; }
+    _starting(foot, roll) {
+      return foot === 'R' ? roll <= this.rollStart : roll >= -this.rollStart;
+    }
     _sideways(roll, pitch) { return Math.abs(roll) >= Math.abs(pitch) + this.margin; }
     push(foot, s) {
       const k = this.feet[foot];
@@ -1530,22 +1537,25 @@
       const roll = s.roll || 0, pitch = s.pitch || 0, gyro = s.gyro || 0;
       const outward = this._out(foot, roll);
       if (!outward) {
+        k.seenIn = true;
         if (k.inSince == null) k.inSince = s.t;
         if (k.active && s.t - k.inSince >= 200) this._end(foot, k.inSince);
-        if (!k.active) k.outSince = null;
+        if (!k.active) { k.outSince = null; k.roll0 = null; }
         return;
       }
       k.inSince = null;
+      // A foot that is already out when the log starts has not begun a raise.
+      if (!k.seenIn) return;
       const quiet = gyro < this.gyro && this._sideways(roll, pitch);
-      if (!quiet) {
-        if (!k.active) k.outSince = null;
-        return;
-      }
-      if (k.outSince == null) k.outSince = s.t;
       if (!k.active) {
+        // Arm on the way out through the low band. Coming back in through it,
+        // or a fast swing, does not hold still long enough.
+        const rising = k.roll0 == null || (foot === 'R' ? roll >= k.roll0 - 2 : roll <= k.roll0 + 2);
+        if (!(quiet && this._starting(foot, roll) && rising)) { k.outSince = null; k.roll0 = null; return; }
+        if (k.outSince == null) { k.outSince = s.t; k.roll0 = roll; }
         if (s.t - k.outSince < this.armMs) return;
         k.active = { foot, from: s.t, level: 0, checkpoints: [] };
-      }
+      } else if (!quiet) return;
       const a = k.active;
       while (a.level < this.pitch.length && pitch <= this.pitch[a.level]) {
         const ev = { foot, t: s.t, n: a.level + 1, pitch, roll };
