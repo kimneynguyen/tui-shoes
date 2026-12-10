@@ -163,12 +163,12 @@ td.up{color:var(--ok)} td.down{color:#ff9a7a}
       <select id="tlSpan" title="How much time the timeline shows"><option value="30000">Last 30 s</option><option value="60000" selected>Last 1 min</option><option value="300000">Last 5 min</option><option value="0">Since connecting</option></select></h2>
     <div class="tiles" id="tiles"></div>
     <canvas id="tlCv"></canvas>
-    <div class="legend"><span>One lane per movement. Bars: walking, running and side stepping, one bar for the whole time that gait is detected (the tiles count those steps, left and right), the dancer's pose (letter = the raised foot, sole to the sky) and feet to sky (brighter for each stage; the number is the stage). Dots: each spin, stomp and jump, with the shoe inside: L left, R right, B both feet. The right edge is now. A checked log shows here too.</span></div>
+    <div class="legend"><span>One lane per movement. Bars: walking and running, one bar for the whole time that gait is detected (the tiles count those steps, left and right), the dancer's pose (letter = the raised foot, sole to the sky) and feet to sky (brighter for each stage; the number is the stage). Dots: each side swing, spin, stomp and jump, with the shoe inside: L left, R right, B both feet. The right edge is now. A checked log shows here too.</span></div>
   </section>
 
   <section class="panel full">
     <h2>How a step is counted</h2>
-    <p class="help" style="margin:0">Calibrated to Vinay's walks across a concrete room. Each shoe counts its own steps from the gyro board. A <b>walking step</b> is one swing over that shoe's swing line (150 °/s), followed by a landing of at least 1.3 g. It counts only when the other foot then steps forward too: a swing of one foot does not count, and the same foot swinging again before the other foot steps does not count either. The first step counts on the packet where the other foot steps. Bluetooth has no forward axis, so a forward step is one that was not a side step. A <b>small step</b>, like a side step, is a short move that lands at 1.3 g or more and then stays still. <b>Walking</b> means those two forward steps, one on each foot, in the last 3.5 s, and it starts on the packet of the second step. Steps per minute is each foot's own rhythm, doubled. In a run the gyro never rests between strides, so a landing of 6 g or more ends that stride at its next short dip. <b>Running</b> needs 130 steps/min or more from real swings, plus hard landings (5.5 g or more on average) or fast swings (550 °/s left, 500 °/s right). At 155 steps/min or more it is running even with soft landings. It stays running until the pace drops under 115. From Vinay's two runs on concrete: 165-190 steps/min, landings about 9.5 g, swings about 670 °/s. His walk: 93-98 steps/min, about 3 g, about 400 °/s. The laser is not used to count, because its height changes with the wearer, the floor, and the clip.</p>
+    <p class="help" style="margin:0">Calibrated to Vinay's walks across a concrete room. Each shoe counts its own steps from the gyro board. A <b>walking step</b> is one swing over that shoe's swing line (150 °/s), followed by a landing of at least 1.3 g. It counts only when the other foot then steps forward too: a swing of one foot does not count, and the same foot swinging again before the other foot steps does not count either. The first step counts on the packet where the other foot steps. Bluetooth has no forward axis, so a forward step is one that was not a side swing. A <b>small step</b> is a short move that lands at 1.3 g or more and then stays still. A <b>side swing</b> is not a step: it is the leg swinging out, and it is counted on its own. <b>Walking</b> means those two forward steps, one on each foot, in the last 3.5 s, and it starts on the packet of the second step. Steps per minute is each foot's own rhythm, doubled. In a run the gyro never rests between strides, so a landing of 6 g or more ends that stride at its next short dip. <b>Running</b> needs 130 steps/min or more from real swings, plus hard landings (5.5 g or more on average) or fast swings (550 °/s left, 500 °/s right). At 155 steps/min or more it is running even with soft landings. It stays running until the pace drops under 115. From Vinay's two runs on concrete: 165-190 steps/min, landings about 9.5 g, swings about 670 °/s. His walk: 93-98 steps/min, about 3 g, about 400 °/s. The laser is not used to count, because its height changes with the wearer, the floor, and the clip.</p>
   </section>
 
   <section class="panel shoe" id="cardL" data-live>
@@ -201,7 +201,7 @@ td.up{color:var(--ok)} td.down{color:#ff9a7a}
   <section class="panel full" id="testPanel">
     <h2>Test marks <span class="help" style="margin:0 0 0 auto">Mark each try, then Save log so the values can be tuned</span></h2>
     <div class="row">
-      <input type="text" id="markNote" placeholder="What you are doing, e.g. 5 side steps left then right, carpet, left foot first" style="flex:1;min-width:280px">
+      <input type="text" id="markNote" placeholder="What you are doing, e.g. 5 side swings, right foot out, left foot out" style="flex:1;min-width:280px">
       <button id="markStart">Mark start</button>
       <button id="markEnd">Mark end</button>
       <button id="saveLog2" class="primary">Save log</button>
@@ -210,8 +210,8 @@ td.up{color:var(--ok)} td.down{color:#ff9a7a}
   </section>
 
   <section class="panel" id="sidePanel" data-live>
-    <h2>Side steps</h2>
-    <p class="help" style="margin:0 0 8px">A <b>side step</b> is a small step (the foot barely swings) whose sideways push reaches <span id="sideGText">0.3</span> g. Two side steps in a row is <b>Side stepping</b>. The direction is where the foot ended up: the sideways push is added up from lift-off until the last landing hit. The foot pushes one way to start and the other way to stop, and the first sample past the line is not the direction. A swing that is not held on the walk line stays a side step when the sideways push reaches 1.1 g, even if the landing spikes the gyro. A real walking swing still is not one: it holds the line, and forward walking pushes sideways too (0.5-2.4 g for Vinay). A second touchdown on the same foot, while that sideways push is still going, extends the same step through the final landing. To check the signs: step to the <b>right</b> once with each foot. If that shoe comes out <b>left</b>, pick −1; otherwise keep +1.</p>
+    <h2>Side swings</h2>
+    <p class="help" style="margin:0 0 8px">A <b>side swing</b> is the right foot swinging out to the right, or the left foot swinging out to the left: the leg lifts and pushes out, then comes back down to standing. The sound plays once, as soon as that outward swing is recognized. It does not wait for a landing or a step, and the foot coming back does not play it again. The shoe turns as it goes out (yaw) and rolls the same way, while the toes stay near flat. A forward step pitches the shoe and swings faster, so it is not one. The sign selectors below do not change this.</p>
     <div class="row">
       <label class="help" style="margin:0">Left shoe sign <select id="f_sideSignL"><option value="1">+1</option><option value="-1">−1</option></select></label>
       <label class="help" style="margin:0">Right shoe sign <select id="f_sideSignR"><option value="1">+1</option><option value="-1">−1</option></select></label>
@@ -221,7 +221,7 @@ td.up{color:var(--ok)} td.down{color:#ff9a7a}
 
   <section class="panel" id="fbPanel" data-live>
     <h2>Front-to-back steps</h2>
-    <p class="help" style="margin:0 0 8px">A <b>front-to-back step</b> is every counted step that is not a side step: a walking or running swing, or a small step that does not push sideways. <b>Forward or backward needs the forward axis, and the Bluetooth packet does not have it.</b> Over Bluetooth this list shows the step and leaves the direction blank. With a shoe on USB (key 2, below), that shoe's own steps get a direction from the first forward push past <span id="fwdGText">0.3</span> g: + forward, − backward.</p>
+    <p class="help" style="margin:0 0 8px">A <b>front-to-back step</b> is every counted step that is not a side swing: a walking or running swing, or a small step that does not push sideways. <b>Forward or backward needs the forward axis, and the Bluetooth packet does not have it.</b> Over Bluetooth this list shows the step and leaves the direction blank. With a shoe on USB (key 2, below), that shoe's own steps get a direction from the first forward push past <span id="fwdGText">0.3</span> g: + forward, − backward.</p>
     <div class="row">
       <span class="help" style="margin:0" id="fbCounts">Bluetooth: 0 front-to-back steps. USB: 0 forward, 0 backward.</span>
     </div>
@@ -291,7 +291,7 @@ td.up{color:var(--ok)} td.down{color:#ff9a7a}
     <div class="kv" id="phLive" style="grid-template-columns:repeat(4,auto);justify-content:start"></div>
     <canvas id="phaseCv" class="small"></canvas>
     <div class="legend"><span>Music level over time: <b style="color:#8fd8ff">feet to sky</b>, <b style="color:#f2c94c">dancer's pose</b>. 0% at the start line, 100% at the full pose.</span></div>
-    <p class="help" style="margin:8px 0 0"><b>Feet to sky</b> starts when one foot's toes are up <span class="t-phSkyPitch">30</span>° or more (pitch) for <span class="t-phSkyStartS">0.4</span> s while the other foot is flat. Phase 2 once that foot's flip passes <span class="t-phSkyP2">60</span>°; phase 3 once both feet pass <span class="t-phFullFlip">150</span>° for <span class="t-phSkyHoldS">0.8</span> s. The level is half from each foot, each rising from <span class="t-phSkyFrom">30</span>° to <span class="t-phFullFlip">150</span>°. <b>Dancer's pose</b> starts when one foot's toes are down <span class="t-phDancerPitch">45</span>° or more for <span class="t-phDancerStartS">0.3</span> s while the other stands flat and still. Phase 2 past <span class="t-phDancerP2">90</span>° flip, phase 3 past <span class="t-phFullFlip">150</span>° for <span class="t-phDancerHoldS">0.5</span> s. Its level is the raised foot's flip from <span class="t-phDancerFrom">45</span>° to <span class="t-phFullFlip">150</span>°. Both end when the feet are back within <span class="t-phEndFlip">20</span>° of rest for <span class="t-phEndS">0.5</span> s. All angles are from each shoe's resting angle. With sound on, the pose's sound gets louder and faster as the level rises (an empty slot plays a tone that rises in pitch).</p>
+    <p class="help" style="margin:8px 0 0"><b>Feet to sky</b> starts when one foot's toes are down <span class="t-phSkyPitch">25</span>° or more (pitch, the leg lifted in front) for <span class="t-phSkyStartS">0.4</span> s while the other foot is flat. Phase 2 once the other foot's flip passes <span class="t-phSkyP2">60</span>°; phase 3 once both feet pass <span class="t-phFullFlip">150</span>° for <span class="t-phSkyHoldS">0.8</span> s. The level is half from each foot, each rising from <span class="t-phSkyFrom">30</span>° to <span class="t-phFullFlip">150</span>°. <b>Dancer's pose</b> phase 1 starts when one foot's toes are up <span class="t-phDancerPitch">25</span>° or more for <span class="t-phDancerStartS">0.3</span> s while the other stands flat and still. Phase 2 past <span class="t-phDancerP2">90</span>° flip, phase 3 past <span class="t-phFullFlip">150</span>° for <span class="t-phDancerHoldS">0.5</span> s. Its level is the raised foot's flip from <span class="t-phDancerFrom">45</span>° to <span class="t-phFullFlip">150</span>°. Both end when the feet are back within <span class="t-phEndFlip">20</span>° of rest for <span class="t-phEndS">0.5</span> s. All angles are from each shoe's resting angle. With sound on, the pose's sound gets louder and faster as the level rises (an empty slot plays a tone that rises in pitch).</p>
   </section>
 
   <section class="panel full" id="hopPanel" data-live>
@@ -302,7 +302,7 @@ td.up{color:var(--ok)} td.down{color:#ff9a7a}
       <div><span class="help">Jumps</span><b id="jumpN">0</b><span class="help" id="jumpSplit">both feet 0, left foot 0, right foot 0</span></div>
       <div class="help" id="hopNow" style="align-self:center;font-size:15px">Nothing yet.</div>
     </div>
-    <p class="help" style="margin:0 0 8px">A <b>stomp</b> is a hit of <span class="t-stompG">6</span> g or more on one shoe while the other shoe is <b>planted</b>: within <span class="t-plantFlip">20</span>° of its own resting angle, under <span class="t-plantGyro">100</span> °/s, and no hit of <span class="t-plantHitG">1.6</span> g, from 0.6 s before the hit through the packet where the foot hits. It waits <span class="t-jumpPairMs">0.15</span> s after the hit, then counts if the other shoe did not land too (<span class="t-landG">2</span> g or more); if both feet land together, it is a jump, not a stomp. A <b>jump</b> counts on both feet or on one (a hop is the same movement as a jump). On both feet, at any height: both feet swing together, a left and a right swing starting within <span class="t-jumpPairMs">0.15</span> s of each other and both landing at <span class="t-landG">2</span> g or more (walking feet start 0.23 s or more apart; Liz's small jumps started 0 to 0.13 s apart and landed 2.8 to 11.4 g). It counts when the second foot's step is in, about 0.3 s after the landing, and those steps are not counted as walking. A harder jump can count sooner: both shoes land at <span class="t-jumpG">5</span> g or more within <span class="t-jumpPairMs">0.15</span> s (Vinay's: 24 to 38 ms apart), after each shoe has left the ground. That fires on the landing packet. It does not wait for the step to finish, and a side step does not block it or get counted as well. On one foot: the same foot lands that hard twice within <span class="t-hopRepeatMs">1.5</span> s with no step of the other foot in between, however soft, while the other shoe is <b>not</b> planted (held up off the floor); the second one confirms the first, about 1.5 s after the first landing. The stomp line comes from Vinay's stomps on concrete, which hit 9.0 to 11.9 g. Labeled walks and runs do not hit this hard while the other shoe is planted. A hard step can, when the other shoe is still down at the hit and only moves afterwards. Resting angle is each shoe's flip while both feet stand still; a shoe tilted in its clip rests away from 0, so planted is measured from there, not from flat. Resting angle now: <span id="restAngles">not learned yet (stand still for a second)</span>. Shoe's own stomp count, for comparison: <span id="shoeStomps">left 0, right 0</span>.</p>
+    <p class="help" style="margin:0 0 8px">A <b>stomp</b> is a hit of <span class="t-stompG">6</span> g or more on one shoe while the other shoe is <b>planted</b>: within <span class="t-plantFlip">20</span>° of its own resting angle, under <span class="t-plantGyro">100</span> °/s, and no hit of <span class="t-plantHitG">1.6</span> g, from 0.6 s before the hit through the packet where the foot hits. It waits <span class="t-jumpPairMs">0.15</span> s after the hit, then counts if the other shoe did not land too (<span class="t-landG">2</span> g or more); if both feet land together, it is a jump, not a stomp. A <b>jump</b> counts on both feet or on one (a hop is the same movement as a jump). On both feet, at any height: both feet swing together, a left and a right swing starting within <span class="t-jumpPairMs">0.15</span> s of each other and both landing at <span class="t-landG">2</span> g or more (walking feet start 0.23 s or more apart; Liz's small jumps started 0 to 0.13 s apart and landed 2.8 to 11.4 g). It counts when the second foot's step is in, about 0.3 s after the landing, and those steps are not counted as walking. A harder jump can count sooner: both shoes land at <span class="t-jumpG">5</span> g or more within <span class="t-jumpPairMs">0.15</span> s (Vinay's: 24 to 38 ms apart), after each shoe has left the ground. That fires on the landing packet. It does not wait for the step to finish, and a side swing does not block it or get counted as well. On one foot: the same foot lands that hard twice within <span class="t-hopRepeatMs">1.5</span> s with no step of the other foot in between, however soft, while the other shoe is <b>not</b> planted (held up off the floor); the second one confirms the first, about 1.5 s after the first landing. The stomp line comes from Vinay's stomps on concrete, which hit 9.0 to 11.9 g. Labeled walks and runs do not hit this hard while the other shoe is planted. A hard step can, when the other shoe is still down at the hit and only moves afterwards. Resting angle is each shoe's flip while both feet stand still; a shoe tilted in its clip rests away from 0, so planted is measured from there, not from flat. Resting angle now: <span id="restAngles">not learned yet (stand still for a second)</span>. Shoe's own stomp count, for comparison: <span id="shoeStomps">left 0, right 0</span>.</p>
     <h3 class="label" style="margin-top:6px">Impact (g)</h3>
     <canvas id="hopImpactCv" class="small"></canvas>
     <div class="legend"><span>Each shoe's hardest hit since the last packet; 1 g is standing still. Dashed: landing (<span class="t-landG">2</span> g), jump landing (<span class="t-jumpG">5</span> g), stomp (<span class="t-stompG">6</span> g). S = stomp. J = jump, on the landing, at that spike's height.</span></div>
@@ -319,7 +319,7 @@ td.up{color:var(--ok)} td.down{color:#ff9a7a}
     <canvas id="pitchCv" class="small"></canvas>
     <h3 class="label" style="margin-top:12px">Sideways push (g)</h3>
     <canvas id="sideCv" class="small"></canvas>
-    <div class="legend"><span>In the packet: the shoe's sideways axis (ax or ay, whichever points sideways), gravity removed, the peak since the last packet, ±6 g. Dashed: ± the side-step line. → and ← mark side steps.</span></div>
+    <div class="legend"><span>In the packet: the shoe's sideways axis (ax or ay, whichever points sideways), gravity removed, the peak since the last packet, ±6 g. Dashed: ± 0.3 g. A side swing is marked on the yaw chart, not here.</span></div>
     <h3 class="label" style="margin-top:12px">Up / down</h3>
     <p class="help" style="margin:0 0 4px"><b>The signed up/down push is not in the Bluetooth packet.</b> Bluetooth has the total impact size (the peak of all three axes together, gravity included, so standing reads 1 g) and the laser height. The signed up/down push is in the USB panel.</p>
     <canvas id="impactCv" class="small"></canvas>
@@ -331,7 +331,7 @@ td.up{color:var(--ok)} td.down{color:#ff9a7a}
     <div class="legend"><span>In the packet: sideways tilt of the shoe.</span></div>
     <h3 class="label" style="margin-top:12px">Yaw rate (°/s)</h3>
     <canvas id="yawCv" class="small"></canvas>
-    <div class="legend"><span>In the packet: turning around the up/down line, signed.</span></div>
+    <div class="legend"><span>In the packet: turning around the up/down line, signed. → is the right foot swinging out, ← is the left foot swinging out. The mark is the packet that recognized the outward swing.</span></div>
   </section>
 
   <section class="panel full" id="usbPanel">
@@ -409,7 +409,7 @@ td.up{color:var(--ok)} td.down{color:#ff9a7a}
       <button class="small" id="clearSounds">Remove dropped sounds</button>
     </div>
     <p class="help">Plays the sound for the movement this page is showing. One sound at a time: a new movement cuts the old one. Quick moves play once; lasting ones loop. Drop a WAV, MP3, OGG, or M4A on a slot, or name a file in <code>sampler/sounds/</code> like <code>07-jump.wav</code>. A dropped file stays in this browser and wins over the folder. Dancer's pose jump, dancer's pose hop-spin, and foot tap stay as slots so those sounds are not lost. This page does not detect them as their own movement; Test plays the slot.</p>
-    <p class="help">Sound is on from your first click on the page; the button turns it off and on. A background song starts with it; <b>Background song</b> picks which one (this browser remembers the choice). <i>Original</i>: five 8-second loops from <code>sampler/TUI-Sounds-main-sounds/1_song-layers/</code> (melody, hi-hats, kick and bass, clap, chord stabs). <i>New</i>: four 8-second loops from <code>sampler/new-sounds/1_loops/</code> (drums, bass, vocals melody, chords Am F C G). Either way the loops start together and one more layer fades in every 8 s, then the full song keeps looping. Switching fades the playing song out and builds the other up from its first layer. Movement sounds play on top of it. Once walking is recognised (on the second step), every left and right step plays the next piano note from <code>2_player-piano/</code> (C, D, E, G, A, then back to C). The notes are for walking only: any other movement, running included, stops them, and the next walk starts again on C. Side stepping works the same way with guitar hits from <code>TUI-Sounds-main-sounds/3_player-guitar/</code>: each side step, left or right, plays the next one (jump_hit-1-G, 2-C, 2-G, 3-F, then back to the first), and the next side-stepping starts again on the first. Each stomp, left or right, plays a drum from <code>new-sounds/2_drums/</code>, going down the list and back up (hi-hat, kick, snare, kick, hi-hat …); standing still between stomps keeps the place, any other movement starts it over at the hi-hat. Each spin plays a piano run: notes going down for a left spin, up for a right spin, once per body spin (the second shoe's report of the same turn is skipped); a new spin restarts it. Each jump (both feet or one foot) plays the next of seven piano hits, then starts again at the first; standing still between jumps keeps the count, any other movement starts it over. Dancer's pose plays <code>09-dancer</code> once when the pose is detected, at one volume and speed; holding the pose or moving through its phases plays nothing more, and a pose that drops out for under 1.5 s and comes back does not replay it. Feet to sky works the same way with <code>sky_chord-glide_Am-F-C-G-C_twinkles</code>: once when the move is detected, not again for its stages; it rings on while you hold or stand still and fades out when another movement's sound starts. Slots with no file are silent unless <b>Beep when a slot has no file</b> is ticked. <b>Background music</b> turns only the song down; all the way left is Off, which stops it, and moving it up starts the song again. Movement sounds stay at full volume either way.</p>
+    <p class="help">Sound is on from your first click on the page; the button turns it off and on. A background song starts with it; <b>Background song</b> picks which one (this browser remembers the choice). <i>Original</i>: five 8-second loops from <code>sampler/TUI-Sounds-main-sounds/1_song-layers/</code> (melody, hi-hats, kick and bass, clap, chord stabs). <i>New</i>: four 8-second loops from <code>sampler/new-sounds/1_loops/</code> (drums, bass, vocals melody, chords Am F C G). Either way the loops start together and one more layer fades in every 8 s, then the full song keeps looping. Switching fades the playing song out and builds the other up from its first layer. Movement sounds play on top of it. Once walking is recognised (on the second step), every left and right step plays the next piano note from <code>2_player-piano/</code> (C, D, E, G, A, then back to C). The notes are for walking only: any other movement, running included, stops them, and the next walk starts again on C. A side swing plays the next guitar hit from <code>TUI-Sounds-main-sounds/3_player-guitar/</code> as soon as that foot swings outward (jump_hit-1-G, 2-C, 2-G, 3-F, then back to the first). It does not wait for a step or a landing, and the foot coming back does not play one. The next side swing starts again on the first hit. Each stomp, left or right, plays a drum from <code>new-sounds/2_drums/</code>, going down the list and back up (hi-hat, kick, snare, kick, hi-hat …); standing still between stomps keeps the place, any other movement starts it over at the hi-hat. Each spin plays a piano run: notes going down for a left spin, up for a right spin, once per body spin (the second shoe's report of the same turn is skipped); a new spin restarts it. Each jump (both feet or one foot) plays the next of seven piano hits, then starts again at the first; standing still between jumps keeps the count, any other movement starts it over. Dancer's pose plays <code>09-dancer</code> once when the pose is detected, at one volume and speed; holding the pose or moving through its phases plays nothing more, and a pose that drops out for under 1.5 s and comes back does not replay it. Feet to sky works the same way with <code>sky_chord-glide_Am-F-C-G-C_twinkles</code>: once when the move is detected, not again for its stages; it rings on while you hold or stand still and fades out when another movement's sound starts. Slots with no file are silent unless <b>Beep when a slot has no file</b> is ticked. <b>Background music</b> turns only the song down; all the way left is Off, which stops it, and moving it up starts the song again. Movement sounds stay at full volume either way.</p>
     <div class="slots" id="slots"></div>
   </section>
 </main>
@@ -469,7 +469,7 @@ td.up{color:var(--ok)} td.down{color:#ff9a7a}
 </main>
 <script src="stepcounter.js"></script>
 <script>
-const { StepCounter, SpinTracker, DancerTracker, HopStompTracker, SkyTracker, ForwardPairs, PosePhases, DEFAULTS, parseLog, median, classify, decideGait } = window.Steps;
+const { StepCounter, SpinTracker, DancerTracker, HopStompTracker, SkyTracker, ForwardPairs, PosePhases, SideSwing, DEFAULTS, parseLog, median, classify, decideGait } = window.Steps;
 const SERVICE_UUID = '7b1e0001-5d2c-4c3b-9a41-50a1c5717e00';
 const DATA_UUID    = '7b1e0002-5d2c-4c3b-9a41-50a1c5717e00';
 const BLE_NAME = {L:'MusicShoe-L', R:'MusicShoe-R'};
@@ -503,7 +503,7 @@ const FIELDS = [
   ['runG', 0.1, 'g', 'run landing', 'Average landing of the last 4 steps at or above this. Vinay walks at about 3 g, runs at about 9.5 g.'],
   ['runSwingL', 10, '°/s', 'left run swing', 'Average left swing this fast or faster. Vinay walks at about 420, runs at about 680.'],
   ['runSwingR', 10, '°/s', 'right run swing', 'Average right swing this fast or faster. Vinay walks at about 360, runs at about 660.'],
-  ['sideG', 0.05, 'g', 'side step push', 'A small step whose sideways push reaches this is a side step. Serial key 7 push100 of 30 is 0.3 g.'],
+  ['sideG', 0.05, 'g', 'side swing push', 'Not what detects a side swing. A side swing is the outward leg swing, from yaw and roll, and it fires before the foot lands. This is only the old push line.'],
   ['fwdG', 0.05, 'g', 'forward step push', 'With a shoe on USB, the first forward push past this gives a step its direction: + forward, − backward.'],
   ['spinDps', 10, '°/s', 'spin line', 'Yaw faster than this, either way, counts toward a spin.'],
   ['spinDeg', 10, '°', 'spin angle', 'A spin is this much turn in one direction.'],
@@ -533,15 +533,15 @@ const FIELDS = [
   ['skyDownFlip', 5, '°', 'feet to sky: other foot down', 'In stage 1 the other foot stays within this of its own resting angle.'],
   ['skyGraceMs', 50, 'ms', 'feet to sky: wobble allowed', 'A wobble out of a stage shorter than this does not end it.'],
   ['skyWaitMs', 100, 'ms', 'feet to sky: second foot within', 'After the first foot stops rising, the second has this long to start, or it is not feet to sky.'],
-  ['sideWithinMs', 100, 'ms', 'side steps within', 'Two side steps further apart than this are not side stepping.'],
+  ['sideWithinMs', 100, 'ms', 'side swings within', 'Not used. A side swing is one outward swing. It does not wait for a second one.'],
   ['strideEndG', 0.5, 'g', 'stride ends at landing', 'A landing this hard ends the stride at the next short gyro dip. Vinay lands at 6.8-12 g running, about 3 g walking.'],
   ['runCapShare', 0.05, '', 'longest swing vs stride', 'A swing never lasts longer than this share of the same foot\'s recent stride.'],
-  ['phSkyPitch', 5, '°', 'feet to sky starts at pitch', 'One foot\'s toes up this far (from rest) starts feet to sky, with the other foot flat.'],
-  ['phSkyStartMs', 50, 'ms', 'feet to sky start held', 'The toes stay up this long first. Walking heel strikes only reach about 20°.'],
-  ['phSkyP2', 5, '°', 'feet to sky phase 2 flip', 'Phase 2 once the leading foot\'s flip passes this.'],
+  ['phSkyPitch', 5, '°', 'feet to sky starts at pitch', 'One foot\'s toes down this far (from rest), the leg lifted in front, starts feet to sky, with the other foot flat.'],
+  ['phSkyStartMs', 50, 'ms', 'feet to sky start held', 'The toes stay down this long first, and the foot has to be rising quietly.'],
+  ['phSkyP2', 5, '°', 'feet to sky phase 2 flip', 'Phase 2 once the other foot\'s flip passes this.'],
   ['phSkyFrom', 5, '°', 'feet to sky level from', 'The feet to sky music level is 0% at this flip.'],
-  ['phDancerPitch', 5, '°', 'dancer\'s pose starts at pitch', 'One foot\'s toes down this far (from rest) starts dancer\'s pose. Walking push-off reaches 32-43°.'],
-  ['phDancerStartMs', 50, 'ms', 'dancer\'s pose start held', 'The toes stay down this long first, with the other foot flat and still.'],
+  ['phDancerPitch', 5, '°', 'dancer\'s pose starts at pitch', 'One foot\'s toes up this far (from rest) starts dancer\'s pose phase 1. The sole-up pose is still the flip hold.'],
+  ['phDancerStartMs', 50, 'ms', 'dancer\'s pose start held', 'The toes stay up this long first, rising quietly, with the other foot flat and still.'],
   ['phDancerP2', 5, '°', 'dancer\'s pose phase 2 flip', 'Phase 2 once the raised foot\'s flip passes this.'],
   ['phDancerFrom', 5, '°', 'dancer\'s pose level from', 'The dancer\'s pose music level is 0% at this flip.'],
   ['phFullFlip', 5, '°', 'pose phase 3 flip', 'Phase 3 and 100% level: flip at or past this. 180 is the sole straight up.'],
@@ -566,6 +566,7 @@ let shoeFirst = {L:null, R:null};
 let spinTrackers = {};
 let dancer = null;
 let hopper = null, hopEvents = [];
+let sideSwing = null, sideSwings = [];
 let sky = null;
 let poses = null;
 let gaitSegs = [];
@@ -632,8 +633,17 @@ function newCounters(){
   poses = new PosePhases(T);
   // One foot up and the other down looks the same in both moves; once feet to sky has begun, it owns that.
   dancer.block = () => sky.stage > 0;
+  sideSwings = [];
+  sideSwing = new SideSwing(onSide);
   gaitSegs = [];
   walkApproachTo = null;
+}
+
+function onSide(e){
+  e.shownAt = mode === 'live' && liveT0 ? performance.now() - liveT0 : e.t;
+  sideSwings.push(e);
+  if (mode === 'live') logEvent(e.foot, `SIDE SWING ${e.foot === 'R' ? 'right' : 'left'}: ${NAME[e.foot]} foot swung out, yaw ${Math.round(e.yaw)} °/s, roll ${Math.round(e.roll)}°`);
+  scheduleDraw();
 }
 
 function skyStageText(stage, lead){
@@ -770,6 +780,7 @@ function runReplay(name, text){
   newCounters();
   for (const [f, s] of FEET.flatMap(f => rows[f].map(s => [f, s])).sort((a, b) => a[1].t - b[1].t)){
     counters[f].push(s); trackSpin(f, s); dancer.push(f, s); hopper.push(f, s); sky.push(f, s); poses.push(f, s);
+    if (sideSwing) sideSwing.push(f, s);
   }
   for (const f of FEET) counters[f].flush();
   hopper.flush();
@@ -871,6 +882,7 @@ function ingest(foot, d){
   if (hopper) hopper.push(foot, s);
   if (sky) sky.push(foot, s);
   if (poses) poses.push(foot, s);
+  if (sideSwing) sideSwing.push(foot, s);
   if (Number.isFinite(s.events)){
     if (lastEvents[foot] !== null && s.events !== lastEvents[foot] && s.event === 1) shoeStomps[foot]++;
     lastEvents[foot] = s.events;
@@ -1388,17 +1400,21 @@ function movement(){
   const dn = dancer ? dancer.now(nowRel) : {state: 'none'};
   const pp = poses ? poses.now(nowRel) : null;
   nowInfo = {gait: c.state, dancer: dn, sky: sk, pose: pp};
-  if (pp && pp.action){
+  const skyMove = () => ({cls:'sky', sound:'sky', text:`Feet to sky, stage ${sk.stage} of 3`,
+    why:(sk.stage === 3 ? `Both feet past ${T.skyFlip}° (left ${Math.round(sk.flipL)}°, right ${Math.round(sk.flipR)}°), held ${(sk.heldMs / 1000).toFixed(1)} s.`
+      : `${skyStageText(sk.stage, sk.lead).replace(/^./, x => x.toUpperCase())} (left ${Math.round(sk.flipL)}°, right ${Math.round(sk.flipR)}°).`) + note});
+  const poseMove = () => {
     const isSky = pp.action === 'sky', ft = pp.feet, deg = v => v === null ? '–' : Math.round(v) + '°';
     const phaseName = ['', 'starting', 'rising', isSky ? 'both soles up' : 'sole up'][pp.phase];
     return {cls: isSky ? 'sky' : 'dancer', sound: pp.action, level: pp.level,
       text: `${isSky ? 'Feet to sky' : "Dancer's pose"}, phase ${pp.phase} of 3`,
       why: `${phaseName.charAt(0).toUpperCase() + phaseName.slice(1)}, music level ${Math.round(100 * pp.level)}%. ${NAME[pp.lead]} foot leads. Flip left ${deg(ft.L.flip)}, right ${deg(ft.R.flip)}; pitch left ${deg(ft.L.pitch)}, right ${deg(ft.R.pitch)}.` + note};
-  }
-  const skyMove = () => ({cls:'sky', sound:'sky', text:`Feet to sky, stage ${sk.stage} of 3`,
-    why:(sk.stage === 3 ? `Both feet past ${T.skyFlip}° (left ${Math.round(sk.flipL)}°, right ${Math.round(sk.flipR)}°), held ${(sk.heldMs / 1000).toFixed(1)} s.`
-      : `${skyStageText(sk.stage, sk.lead).replace(/^./, x => x.toUpperCase())} (left ${Math.round(sk.flipL)}°, right ${Math.round(sk.flipR)}°).`) + note});
-  if (sk.stage >= 2) return skyMove();
+  };
+  // Dancer's pose phase 1 is the toes-up raise, so a slow flip rise there does not play the
+  // sky chord. Feet to sky phase 1 is the leg in front; its phase text covers that whole lift.
+  if (pp && pp.action === 'dancer') return poseMove();
+  if (pp && pp.action === 'sky') return poseMove();
+  if (sk.stage > 0) return skyMove();
   if (dn.state === 'pose'){
     return {cls:'dancer', sound:'dancer', text:"Dancer's pose", why:`${NAME[dn.raised]} foot raised, sole to the sky (flip ${Math.round(dn.maxFlip)}°), standing on the ${sideName(dn.stand)} foot, held ${(dn.heldMs / 1000).toFixed(1)} s.` + note};
   }
@@ -1419,7 +1435,13 @@ function movement(){
     const body = Math.max(...FEET.map(f => spinEvents.filter(x => x.foot === f).length));
     return {cls:'spin', sound:'spin', soundId: sp.shownAt, text:`Spin ${sp.dir > 0 ? 'left ↺' : 'right ↻'}`, why:`${NAME[sp.foot]} shoe's 360 number ${sp.inTurn} of this turn, fastest ${Math.round(sp.peak)} °/s. ${body} body spin${body === 1 ? '' : 's'} so far.` + note};
   }
-  if (sk.stage === 1) return skyMove();
+  const recentSide = sideSwings.filter(e => nowRel >= e.shownAt && nowRel - e.shownAt <= 2500);
+  if (recentSide.length){
+    const e = recentSide[recentSide.length - 1];
+    recordGait(c.state, nowRel, c.at, walkApproachTo);
+    return {cls:'side', sound:'side', soundId: e.shownAt, text:`Side swing, ${sideName(e.foot)} foot`,
+      why:`${NAME[e.foot]} foot swung out. Yaw ${Math.round(e.yaw)} °/s, roll ${Math.round(e.roll)}°. The sound is this outward swing. It does not wait for a step, and the foot coming back does not play it.` + note};
+  }
   recordGait(c.state, nowRel, c.at, walkApproachTo);
   const approach = swings.filter(s => !s.move && s.t <= nowRel && s.t >= nowRel - 3500);
   const approachBoth = live.length < 2 || (approach.some(s => s.foot === 'L') && approach.some(s => s.foot === 'R'));
@@ -1429,7 +1451,7 @@ function movement(){
   if (c.pairs) parts.push(`feet took turns ${c.turns} of ${c.pairs} times`);
   const why = parts.join(', ') + '.' + (c.reason ? ` ${c.reason.charAt(0).toUpperCase() + c.reason.slice(1)}.` : '') + note;
   if (c.state === 'run') return {cls:'run', sound:'run', text:'Running', why};
-  if (c.state === 'side') return {cls:'side', sound:'side', text:`Side stepping ${c.dir > 0 ? 'right' : 'left'}`, why};
+  if (c.state === 'side') return {cls:'side', sound:'side', text:`Side swing ${c.dir > 0 ? 'right' : 'left'}`, why};
   return {cls:'walk', sound:'walk', text:'Walking', why};
 }
 
@@ -1492,7 +1514,7 @@ const ICON = {
 const MOVE_UI = [
   {key:'walk', name:'Walk', color:'#4cc38a'},
   {key:'run', name:'Run', color:'#f5554a'},
-  {key:'side', name:'Side step', color:'#a58bff'},
+  {key:'side', name:'Side swing', color:'#a58bff'},
   {key:'spin', name:'Spin', color:'#6f95ff'},
   {key:'stomp', name:'Stomp', color:'#ff7ad9'},
   {key:'jump', name:'Jump', color:'#e9ebf1'},
@@ -1543,6 +1565,12 @@ function movementTiles(){
     const L = list.filter(s => s.foot === 'L').length, R = list.filter(s => s.foot === 'R').length;
     tiles[k] = {on, st: on ? `now${cur ? ', ' + secs(cur.to - cur.from) : ''}` : '', ct: list.length, sub: list.length ? `left ${L}, right ${R}` : 'not yet'};
   }
+  {
+    const list = sideSwings, last = list[list.length - 1];
+    const on = !!(last && nowRel !== null && nowRel >= last.shownAt && nowRel - last.shownAt <= 2500);
+    const L = list.filter(s => s.foot === 'L').length, R = list.filter(s => s.foot === 'R').length;
+    tiles.side = {on, st: on ? `${sideName(last.foot)} foot` : '', ct: list.length, sub: list.length ? `left ${L}, right ${R}` : 'not yet'};
+  }
   const spinN = f => spinEvents.filter(x => x.foot === f).length;
   const lastSpin = spinEvents[spinEvents.length - 1];
   tiles.spin = {on: fresh(spinEvents), st: fresh(spinEvents) && lastSpin ? (lastSpin.dir > 0 ? 'left ↺' : 'right ↻') : '', ct: Math.max(spinN('L'), spinN('R')), sub: `left shoe ${spinN('L')}, right ${spinN('R')}`};
@@ -1551,8 +1579,12 @@ function movementTiles(){
   tiles.stomp = {on: fresh(stomps), st: fresh(stomps) ? `${sideName(lastStomp.foot)} foot` : '', ct: stomps.length, sub: `left ${stomps.filter(e => e.foot === 'L').length}, right ${stomps.filter(e => e.foot === 'R').length}`};
   tiles.jump = {on: fresh(jumps), st: fresh(jumps) ? (lastJump.foot === 'both' ? 'both feet' : `${sideName(lastJump.foot)} foot`) : '', ct: jumps.length, sub: `both feet ${jumps.filter(e => e.foot === 'both').length}, one foot ${jumps.filter(e => e.foot !== 'both').length}`};
   const dn = nowInfo.dancer;
+  const pp = nowInfo.pose;
+  const poseDancer = pp && pp.action === 'dancer';
+  const dancerPoses = poses ? poses.poses.filter(p => p.action === 'dancer').length + (poses.act && poses.act.action === 'dancer' ? 1 : 0) : 0;
+  const lastDancerPhase = poses ? poses.segs.filter(s => s.action === 'dancer').slice(-1)[0] : null;
   const holds = dancer ? dancer.holds.map(h => h.heldMs).concat(dn.state === 'pose' ? [dn.heldMs] : []) : [];
-  tiles.dancer = {on: dn.state === 'pose', st: dn.state === 'pose' ? `${sideName(dn.raised)} sole up, ${secs(dn.heldMs)}` : dn.state === 'getting' ? 'getting into it' : '', ct: holds.length, sub: holds.length ? `longest ${secs(Math.max(...holds))}` : 'sole to the sky'};
+  tiles.dancer = {on: dn.state === 'pose' || !!poseDancer, st: dn.state === 'pose' ? `${sideName(dn.raised)} sole up, ${secs(dn.heldMs)}` : poseDancer ? `phase ${pp.phase} of 3` : dn.state === 'getting' ? 'getting into it' : '', ct: holds.length + dancerPoses, sub: holds.length ? `longest ${secs(Math.max(...holds))}` : dancerPoses ? `phase ${lastDancerPhase ? lastDancerPhase.phase : 1}` : 'sole to the sky'};
   const sk = nowInfo.sky;
   const skyHolds = sky ? sky.holds.map(h => h.heldMs).concat(sk.stage === 3 ? [sk.heldMs] : []) : [];
   const furthest = sky && sky.segs.length ? Math.max(...sky.segs.map(x => x.stage)) : 0;
@@ -1615,7 +1647,16 @@ function drawTimeline(){
     for (const d of dancer.holds) bar('dancer', d.since, d.end, color.dancer, 0.9, d.raised);
     if (dancer.active) bar('dancer', dancer.active.since, nowT, color.dancer, 0.9, dancer.active.raised);
   }
-  if (sky) for (const sg of sky.segs) bar('sky', sg.from, sg.to === null ? nowT : sg.to, color.sky, [0, 0.35, 0.65, 1][sg.stage], String(sg.stage));
+  const poseSky = poses ? poses.segs.filter(s => s.action === 'sky') : [];
+  if (poses) for (const sg of poses.segs){
+    if (sg.action !== 'dancer' && sg.action !== 'sky') continue;
+    bar(sg.action, sg.from, sg.to === null ? nowT : sg.to, color[sg.action], 0.9, 'phase ' + sg.phase);
+  }
+  if (sky) for (const sg of sky.segs){
+    const to = sg.to === null ? nowT : sg.to;
+    if (poseSky.some(p => sg.from < (p.to === null ? nowT : p.to) && to > p.from)) continue;
+    bar('sky', sg.from, to, color.sky, [0, 0.35, 0.65, 1][sg.stage], String(sg.stage));
+  }
   // Left above, right below the lane's middle: both shoes count the same spin at about the same time.
   const dot = (k, t, letter) => {
     if (t < t0 || t > t1) return;
@@ -1624,6 +1665,7 @@ function drawTimeline(){
     ctx.fillStyle = '#0e1014'; ctx.font = 'bold 10px system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(letter, x, y + 0.5);
   };
   const letter = f => f === 'both' ? 'B' : f;
+  for (const s of sideSwings) dot('side', s.t, s.foot);
   for (const sp of spinEvents) dot('spin', sp.t, sp.foot);
   // Same hopEvents the stomp and jump section draws, so a jump dot cannot drift from its J.
   for (const e of hopEvents) dot(e.kind === 'stomp' ? 'stomp' : 'jump', e.t, letter(e.foot));
@@ -1774,7 +1816,7 @@ function sideStep(s){ return s.kind === 'side' && !s.move; }
 function kindText(s){
   if (s.move) return `part of a ${s.move}`;
   if (s.kind === 'walk') return 'walking';
-  if (s.kind === 'side') return `side ${s.dir > 0 ? 'right →' : 'left ←'}`;
+  if (s.kind === 'side') return `side swing ${s.dir > 0 ? 'right →' : 'left ←'}`;
   return 'small';
 }
 
@@ -1816,22 +1858,22 @@ function drawSeries(cv, series, opts){
 function drawSide(){
   const pts = (key, fn) => FEET.map(f => ({color: COLOR[f], pts: samples[f].filter(s => Number.isFinite(s[key])).map(s => ({t: s.t, v: fn ? fn(s[key]) : s[key]}))}));
   const zero = {v: 0, dash: [1, 0], color: '#2a2f3a'};
-  const marks = steps.filter(sideStep).map(s => ({t: s.t, v: (s.sideDir || s.sideSign || s.sideFirst || 1) * (s.sidePeak || T.sideG), text: s.dir > 0 ? '→' : '←', color: COLOR[s.foot]}));
+  const swingMarks = sideSwings.map(s => ({t: s.t, v: s.yaw, text: s.foot === 'R' ? '→' : '←', color: COLOR[s.foot]}));
   drawSeries($('pitchCv'), pts('pitch'), {lo: -30, hi: 30, symmetric: true, lines: [zero]});
-  drawSeries($('sideCv'), pts('push'), {lo: -1, hi: 1, symmetric: true, lines: [{v: T.sideG}, {v: -T.sideG}, zero], marks});
+  drawSeries($('sideCv'), pts('push'), {lo: -1, hi: 1, symmetric: true, lines: [{v: T.sideG}, {v: -T.sideG}, zero]});
   drawSeries($('impactCv'), pts('g'), {lo: 0, hi: 3, lines: [{v: T.heelG}, {v: 1, dash: [1, 0], color: '#2a2f3a'}]});
   drawSeries($('heightCv'), pts('dist', v => Math.min(200, v)), {lo: 0, hi: 120, lines: [{v: T.laserWarnMm, color: '#f5554a'}]});
   drawSeries($('rollCv'), pts('roll'), {lo: -30, hi: 30, symmetric: true, lines: [zero]});
-  drawSeries($('yawCv'), pts('yaw'), {lo: -200, hi: 200, symmetric: true, lines: [zero]});
-  $('sideGText').textContent = T.sideG;
+  drawSeries($('yawCv'), pts('yaw'), {lo: -200, hi: 200, symmetric: true, lines: [zero], marks: swingMarks});
+  if ($('sideGText')) $('sideGText').textContent = T.sideG;
   $('fwdGText').textContent = T.fwdG;
 }
 
 function renderSideList(){
-  const list = steps.filter(sideStep).slice(-30).reverse();
+  const list = sideSwings.slice(-30).reverse();
   $('sideBody').innerHTML = list.length
-    ? list.map(s => `<tr><td>${(s.t / 1000).toFixed(2)} s</td><td class="${s.foot}">${NAME[s.foot]}</td><td>${s.dir > 0 ? 'right →' : 'left ←'}</td><td>${s.sidePeak.toFixed(2)} g, moved ${(s.sideDir || s.sideSign || s.sideFirst) > 0 ? '+' : '−'}</td></tr>`).join('')
-    : '<tr><td colspan="4" style="color:var(--mute)">No side steps yet.</td></tr>';
+    ? list.map(s => `<tr><td>${(s.t / 1000).toFixed(2)} s</td><td class="${s.foot}">${NAME[s.foot]}</td><td>${s.foot === 'R' ? 'out to the right →' : 'out to the left ←'}</td><td>yaw ${Math.round(s.yaw)} °/s, roll ${Math.round(s.roll)}°</td></tr>`).join('')
+    : '<tr><td colspan="4" style="color:var(--mute)">No side swings yet.</td></tr>';
   renderFbList();
 }
 
@@ -2025,7 +2067,7 @@ const SOUNDS = [
   {key:'walk',   n:2,  name:'Walking',                kind:'state'},
   {key:'run',    n:3,  name:'Running',                kind:'state'},
   {key:'spin',   n:4,  name:'Spin',                   kind:'event'},
-  {key:'side',   n:5,  name:'Side step',              kind:'state'},
+  {key:'side',   n:5,  name:'Side swing',             kind:'event'},
   {key:'stomp',  n:6,  name:'Stomp',                  kind:'event'},
   {key:'jump',   n:7,  name:'Jump (both feet)',       kind:'event'},
   {key:'hop',    n:8,  name:'One-foot jump',          kind:'event'},
@@ -2205,7 +2247,7 @@ function playMovement(key){
   // Walking has no slot sound of its own: each step plays a piano note (updateStepNotes).
   if (key === 'walk'){ soundStatus('Walking: a piano note on each step'); return; }
   // Side step has no slot sound of its own either: each side step plays a guitar hit (updateSideNotes).
-  if (key === 'side'){ soundStatus('Side step: a guitar hit on each step'); return; }
+  if (key === 'side'){ soundStatus('Side swing: a guitar hit when the leg swings out'); return; }
   // Dancer's pose plays 09-dancer once, at a fixed volume and normal speed. It runs on its
   // own source, so the pose's phases and level, and a brief flicker to another movement, don't change or cut it.
   if (key === 'dancer' && dancerBuffer){
@@ -2391,11 +2433,9 @@ function updateStepNotes(m){
   // One note per check, so a saved log that adds many landings at once doesn't fire a burst.
   if (fresh.some(isLanding)) nextStepNote();
 }
-// ---------- side step: one guitar hit per side step ----------
-// Sound only, the same way as the walking notes: while the page shows side stepping,
-// each new landing in `swings` (read only) plays the next guitar hit, G C G F, then back
-// to the first, whichever way the step goes. Any other movement or sound off: the hits fade,
-// and the next side-stepping starts again on the first. Detection is not touched.
+// ---------- side swing: one guitar hit per outward swing ----------
+// The hit plays when SideSwing recognizes the leg swinging out. It does not read
+// steps or landings. The foot coming back does not play another hit.
 const SIDE_FOLDER = 'TUI-Sounds-main-sounds/3_player-guitar/';
 const SIDE_NOTES = ['jump_hit-1-G', 'jump_hit-2-C', 'jump_hit-2-G', 'jump_hit-3-F'];
 // Side step is played well over the walking piano, and the song dips for a moment
@@ -2411,7 +2451,7 @@ async function loadSideNotes(){
       const r = await fetch(SIDE_FOLDER + name + '.wav');
       if (!r.ok) throw new Error(r.status);
       return await decodeAudio(await r.arrayBuffer());
-    }catch(e){ soundStatus(`Side step note ${name} did not load.`); return null; }
+    }catch(e){ soundStatus(`Side swing note ${name} did not load.`); return null; }
   }));
 }
 function nextSideNote(){
@@ -2430,7 +2470,7 @@ function nextSideNote(){
   const voice = {src, g};
   sideVoices.push(voice);
   src.onended = () => { sideVoices = sideVoices.filter(v => v !== voice); };
-  soundStatus(`Side step: guitar ${SIDE_NOTES[i].replace(/^jump_hit-\d-/, '')} (hit ${i + 1} of ${SIDE_NOTES.length})`);
+  soundStatus(`Side swing: guitar ${SIDE_NOTES[i].replace(/^jump_hit-\d-/, '')} (hit ${i + 1} of ${SIDE_NOTES.length})`);
 }
 function stopSideNotes(){
   if (!audioCtx) { sideVoices = []; return; }
@@ -2441,20 +2481,15 @@ function stopSideNotes(){
   sideVoices = [];
 }
 const isSideLanding = s => (s.kind === 'side' || s.kind === 'small') && !s.move;
-function updateSideNotes(m){
-  const siding = soundStarted && !!m && m.sound === 'side';
-  if (swings.length < sideSwingSeen) sideSwingSeen = swings.length;   // the list was cleared (new log or reset)
-  if (!siding){
-    if (sideStepping || sideVoices.length) stopSideNotes();
-    sideStepping = false; sideNoteIdx = 0; sideSwingSeen = swings.length;
-    return;
-  }
-  if (!sideStepping){ sideStepping = true; sideNoteIdx = 0; }
-  if (swings.length === sideSwingSeen) return;
-  const fresh = swings.slice(sideSwingSeen);
-  sideSwingSeen = swings.length;
-  // One note per check, so a saved log that adds many landings at once doesn't fire a burst.
-  if (fresh.some(isSideLanding)) nextSideNote();
+function updateSideNotes(){
+  // One guitar hit per outward swing. This reads the swing events only.
+  // It does not look at steps, landings, or whether the page is showing a step.
+  if (sideSwings.length < sideSwingSeen) sideSwingSeen = sideSwings.length;
+  if (!soundStarted){ sideSwingSeen = sideSwings.length; return; }
+  if (sideSwings.length === sideSwingSeen) return;
+  const fresh = sideSwings.slice(sideSwingSeen);
+  sideSwingSeen = sideSwings.length;
+  for (const e of fresh) nextSideNote();
 }
 // ---------- spin: piano notes down for left, up for right ----------
 // Sound only: reads the spin the page shows (its soundId is that spin event's shownAt)
@@ -2674,7 +2709,7 @@ function clearSlot(key){
 function drawSlot(key){
   const s = slots[key], el = $('slot-' + key); if (!el) return;
   const file = el.querySelector('[data-k="file"]');
-  const piano = {walk:'🎹 piano steps: C D E G A', side:'🎸 guitar side steps: G C G F', stomp:'🥁 drums: hi-hat kick snare kick …', spin:'🎹 piano spins: left ↓ / right ↑', jump:'🎹 piano jump hits 1–7 (shared)', hop:'🎹 piano jump hits 1–7 (shared)', dancer:'🎹 09-dancer (plays once when the pose is detected)', sky:'🎹 sky chord glide (plays once when feet to sky is detected)'}[key];
+  const piano = {walk:'🎹 piano steps: C D E G A', side:'🎸 guitar side swings: G C G F', stomp:'🥁 drums: hi-hat kick snare kick …', spin:'🎹 piano spins: left ↓ / right ↑', jump:'🎹 piano jump hits 1–7 (shared)', hop:'🎹 piano jump hits 1–7 (shared)', dancer:'🎹 09-dancer (plays once when the pose is detected)', sky:'🎹 sky chord glide (plays once when feet to sky is detected)'}[key];
   if (piano){
     el.classList.add('filled'); file.classList.remove('empty');
     file.textContent = piano;
@@ -2868,6 +2903,7 @@ window.stepApp = {
   spins: () => spinEvents.map(sp => ({foot: sp.foot, dir: sp.dir, angle: Math.round(sp.angle), inTurn: sp.inTurn, ms: Math.round(sp.ms)})),
   dancer: () => dancer ? {holds: dancer.holds.map(h => ({raised: h.raised, kind: h.kind, heldMs: Math.round(h.heldMs), maxFlip: h.maxFlip})), move: document.getElementById('nowMove').textContent} : null,
   hops: () => hopEvents.map(e => ({kind: e.kind, foot: e.foot, t: e.t, g: e.g})),
+  sideSwings: () => sideSwings.map(e => ({foot: e.foot, t: Math.round(e.t), yaw: e.yaw, roll: e.roll, gyro: e.gyro, push: e.push})),
   hopMove: () => document.getElementById('nowMove').textContent,
   tiles: () => Object.fromEntries(MOVE_UI.map(m => [m.key, {on: $('tile_' + m.key).classList.contains('on'), now: $('st_' + m.key).textContent, count: $('ct_' + m.key).textContent, sub: $('sub_' + m.key).textContent}])),
   sky: () => sky ? {stage: sky.stage, holds: sky.holds.map(h => Math.round(h.heldMs)), stages: sky.segs.map(sg => sg.stage)} : null,
