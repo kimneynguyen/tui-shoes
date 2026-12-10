@@ -224,7 +224,7 @@ td.up{color:var(--ok)} td.down{color:#ff9a7a}
 
   <section class="panel" id="raisePanel" data-live>
     <h2>Side raise <span class="help" style="margin:0 0 0 auto">Slow lift out to the side. Not a side swing.</span></h2>
-    <p class="help" style="margin:0 0 8px">The leg lifts slowly out to its own side: the right foot out to the right, the left foot out to the left. A side swing is the quick version of that swing and is unchanged. This one is slow, so the sideways push stays near zero. The direction is the sideways tilt, roll: positive on the right foot, negative on the left. The height is forward/back, the pitch chart, and it decreases as the leg rises. Crossing <b>0°, −4°, −6°, then −8°</b> on the way up plays the next chord, F, G, Am, then C. The first chord waits until the foot has started out to the side, so standing sway does not play it. The chords overlap as the foot moves between them. Coming back down does not play them again. A leg lifted to the front pitches down with the shoe still upright, so it stays feet to sky.</p>
+    <p class="help" style="margin:0 0 8px">The leg lifts slowly out to its own side: the right foot out to the right, the left foot out to the left. A side swing is the quick version of that swing and is unchanged. This one is slow, so the sideways push stays near zero. The direction is the sideways tilt, roll: positive on the right foot, negative on the left. The height is forward/back, the pitch chart, and it decreases as the leg rises. Crossing <b>0°, −4°, −6°, then −8°</b> on the way up plays the next chord, F, G, Am, then C. The first chord waits until the foot has started out to the side, so standing sway does not play it. Each chord plays through, and the next starts when that one finishes. A pause does not start the same chord again. Coming back down does not play them again. A leg lifted to the front pitches down with the shoe still upright, so it stays feet to sky.</p>
   </section>
 
   <section class="panel" id="fbPanel" data-live>
@@ -2179,7 +2179,7 @@ document.addEventListener('keydown', unlockSound, true);
 function toggleSound(){
   if (soundOn){
     soundOn = false; soundStarted = false;
-    stopPlaying(); stopStepNotes(); stopSideNotes(); stopDancer(); stopSky();
+    stopRaise(); stopPlaying(); stopStepNotes(); stopSideNotes(); stopDancer(); stopSky();
     if (audioCtx) audioCtx.suspend().catch(() => {});   // the song pauses in place and stays in step
     $('startBtn').textContent = 'Sound off'; $('startBtn').title = 'Press to turn sound on';
     soundStatus('Sound off.');
@@ -2290,11 +2290,13 @@ async function startSound(){
   scheduleDraw();
 }
 function stopPlaying(){
-  if (!soundPlaying) return;
+  // A side-raise chord plays out, and the next one waits for it. Standing still does not cut that.
+  if (!soundPlaying || soundPlaying.key === 'raise') return;
   const {src, g} = soundPlaying; soundPlaying = null;
   try{ g.gain.setTargetAtTime(0, ensureAudio().currentTime, 0.02); src.stop(ensureAudio().currentTime + 0.12); }catch(e){}
 }
 function playMovement(key){
+  if (key !== 'still') stopRaise();
   stopPlaying();
   if (!key || !soundStarted) return;
   // Walking has no slot sound of its own: each step plays a piano note (updateStepNotes).
@@ -2397,9 +2399,7 @@ function updateSound(m){
   const token = m && m.sound ? m.sound + (m.soundId != null ? ':' + m.soundId : '') : '';
   if (token !== soundToken){
     const forced = soundToken === '\0';
-    const leavingRaise = typeof soundToken === 'string' && soundToken.startsWith('raise') && !(m && m.sound === 'raise');
     soundToken = token;
-    if (leavingRaise) fadeRaise(0.2);
     if (!forced && m && m.sound) soundCounts[m.sound]++;
     if (soundStarted){
       if (m && m.sound && m.sound !== 'still' && m.sound !== 'jump' && m.sound !== 'hop') jumpIdx = 0;   // another movement: the next jump starts at hit 1
@@ -2409,14 +2409,13 @@ function updateSound(m){
       else if (m && m.sound === 'stomp') playStomp();
       else if (m && m.sound === 'raise') playRaiseChord(m.chord);
       else if (m && m.sound === 'spin') spinSound(m.soundId);
-      else if (m && m.sound === 'dancer' && (m.phase === 1 || m.phase === 2)) stopPlaying();
-      else if (m && m.sound === 'dancer' && !dancerNew){ stopPlaying(); soundStatus("Dancer's pose: 09-dancer already played for this pose"); }
-      else if (m && m.sound === 'sky' && !skyNew){ stopPlaying(); soundStatus('Feet to sky: chord glide already played for this move'); }
+      else if (m && m.sound === 'dancer' && (m.phase === 1 || m.phase === 2)) { stopRaise(); stopPlaying(); }
+      else if (m && m.sound === 'dancer' && !dancerNew){ stopRaise(); stopPlaying(); soundStatus("Dancer's pose: 09-dancer already played for this pose"); }
+      else if (m && m.sound === 'sky' && !skyNew){ stopRaise(); stopPlaying(); soundStatus('Feet to sky: chord glide already played for this move'); }
       else if (m && m.sound) playMovement(m.sound);
       else { stopPlaying(); soundStatus('Sound on.'); }
     }
   }
-  if (m && m.sound === 'raise' && soundStarted) holdRaiseChord(m.chord);
   if (m && m.sound === 'dancer' && m.phase === 1 && soundStarted) holdDancerNotes(m);
   else if (dancerNoteRun) stopDancerNotes();
   if (m && m.sound === 'dancer' && m.phase === 2 && soundStarted) playDancerPoseSound(m.since);
@@ -2574,6 +2573,7 @@ async function loadSpinSounds(){
   }
 }
 function playSpin(dir){
+  stopRaise();
   stopPlaying();
   const side = dir > 0 ? 'left' : 'right', buffer = spinBuffers[side];
   if (!buffer || !soundStarted) return;
@@ -2743,16 +2743,16 @@ async function loadStompSounds(){
   }));
 }
 // ---------- side raise: F, G, Am, C as the leg rises, low to high ----------
-// Each chord is 2.1 s and decays to silence. A faster rise crossfades into the
-// next chord while the previous one is still sounding. A pause longer than the
-// chord starts the same chord again before it runs out, at the original pitch,
-// so there is no gap and no click.
+// Each chord is 2.1 s and decays to silence. The next chord waits until the one
+// that is sounding has finished, then starts. Several checkpoints crossed during
+// one chord play in order, one after another. A pause does not start the same
+// chord again. The foot coming down does not cut one that has started. Another
+// movement's sound still takes over, and stops the queue.
 const RAISE_FILES = ['chord-2-F.wav', 'chord-4-G.wav', 'chord-1-Am.wav', 'chord-3-C.wav'];
 const RAISE_NAMES = ['F', 'G', 'Am', 'C'];
 const RAISE_GAIN = 1.15;
 const RAISE_RATE = 1;
-const RAISE_FADE = 0.22;
-let raiseBuffers = [], raiseLoading = false, raiseVoice = null, raisePreview = 0;
+let raiseBuffers = [], raiseLoading = false, raiseChain = [], raisePreview = 0;
 async function loadRaiseSounds(){
   if (raiseLoading) return;
   raiseLoading = true;
@@ -2764,50 +2764,42 @@ async function loadRaiseSounds(){
     }catch(e){ soundStatus('Side raise chord ' + name + ' did not load.'); return null; }
   }));
 }
-function fadeRaise(seconds){
-  if (!raiseVoice) return;
-  const v = raiseVoice; raiseVoice = null;
-  const ctx = ensureAudio(), now = ctx.currentTime;
-  try{
-    v.g.gain.cancelScheduledValues(now);
-    v.g.gain.setValueAtTime(Math.max(v.g.gain.value, 0.0001), now);
-    v.g.gain.exponentialRampToValueAtTime(0.0001, now + seconds);
-    v.src.stop(now + seconds + 0.03);
-  }catch(e){}
-  if (soundPlaying && soundPlaying.src === v.src) soundPlaying = null;
+function stopRaise(){
+  const chain = raiseChain;
+  raiseChain = [];
+  if (soundPlaying && soundPlaying.key === 'raise') soundPlaying = null;
+  const now = audioCtx ? audioCtx.currentTime : 0;
+  for (const v of chain){ try{ v.src.stop(now); }catch(e){} }
 }
 function playRaiseChord(n){
-  const had = raiseVoice;
-  const ctx = ensureAudio(), now = ctx.currentTime;
-  if (had){
-    try{
-      had.g.gain.cancelScheduledValues(now);
-      had.g.gain.setValueAtTime(Math.max(had.g.gain.value, 0.0001), now);
-      had.g.gain.exponentialRampToValueAtTime(0.0001, now + RAISE_FADE);
-      had.src.stop(now + RAISE_FADE + 0.03);
-    }catch(e){}
-  }
-  const buffer = raiseBuffers[n - 1];
-  if (!buffer || !soundStarted){ raiseVoice = null; return; }
+  const ctx = ensureAudio(), buffer = raiseBuffers[n - 1];
+  if (!buffer || !soundStarted) return null;
+  let start = ctx.currentTime;
+  for (const v of raiseChain) start = Math.max(start, v.until);
   const src = ctx.createBufferSource(), g = ctx.createGain();
   const vol = Math.max(0.0001, RAISE_GAIN * (slots.raise ? slots.raise.vol : 100) / 100);
+  const dur = buffer.duration / RAISE_RATE;
   src.buffer = buffer; src.playbackRate.value = RAISE_RATE;
   src.connect(g); g.connect(soundMaster);
-  g.gain.setValueAtTime(0.0001, now);
-  g.gain.exponentialRampToValueAtTime(vol, now + (had ? RAISE_FADE : 0.04));
-  src.start(now);
-  const dur = buffer.duration / RAISE_RATE;
-  raiseVoice = {src, g, n, until: now + dur};
-  soundPlaying = {key:'raise', src, g};
-  src.onended = () => { if (raiseVoice && raiseVoice.src === src) raiseVoice = null; if (soundPlaying && soundPlaying.src === src) soundPlaying = null; };
-  soundStatus(`Side raise: chord ${n} of 4 (${RAISE_NAMES[n - 1]})`);
-}
-function holdRaiseChord(n){
-  if (!soundStarted || !raiseBuffers[n - 1] || !audioCtx) return;
-  if (raiseVoice && raiseVoice.n === n && raiseVoice.until - audioCtx.currentTime > 0.6) return;
-  playRaiseChord(n);
+  g.gain.setValueAtTime(0.0001, start);
+  g.gain.exponentialRampToValueAtTime(vol, start + 0.02);
+  src.start(start);
+  const item = {src, g, n, until: start + dur};
+  raiseChain.push(item);
+  if (!soundPlaying || soundPlaying.key === 'raise') soundPlaying = {key:'raise', src: raiseChain[0].src, g: raiseChain[0].g};
+  src.onended = () => {
+    const i = raiseChain.indexOf(item);
+    if (i >= 0) raiseChain.splice(i, 1);
+    if (soundPlaying && soundPlaying.src === src) soundPlaying = raiseChain.length ? {key:'raise', src: raiseChain[0].src, g: raiseChain[0].g} : null;
+  };
+  const waiting = start - ctx.currentTime > 0.03;
+  soundStatus(waiting
+    ? `Side raise: ${RAISE_NAMES[n - 1]} waits for the chord that is playing`
+    : `Side raise: chord ${n} of 4 (${RAISE_NAMES[n - 1]})`);
+  return {name: RAISE_NAMES[n - 1], start, dur};
 }
 function playStomp(){
+  stopRaise();
   stopPlaying();
   const pos = stompStep % STOMP_ORDER.length, i = STOMP_ORDER[pos], buffer = stompBuffers[i];
   stompStep++;
@@ -2820,6 +2812,7 @@ function playStomp(){
   soundStatus(`Stomp: drum ${pos + 1} of ${STOMP_ORDER.length} (${STOMP_SOUNDS[i].replace(/^drum_/, '')})`);
 }
 function playJump(key){
+  stopRaise();
   stopPlaying();
   const i = jumpIdx, buffer = jumpBuffers[i];
   jumpIdx = (jumpIdx + 1) % JUMP_SOUNDS.length;
@@ -2916,7 +2909,7 @@ function clearSlot(key){
 function drawSlot(key){
   const s = slots[key], el = $('slot-' + key); if (!el) return;
   const file = el.querySelector('[data-k="file"]');
-  const piano = {walk:'🎹 piano steps: C D E G A', side:'🎸 guitar side swings: G C G F', stomp:'🥁 drums: hi-hat kick snare kick …', spin:'🎹 piano spins: left ↓ / right ↑', jump:'🎹 piano jump hits 1–7 (shared)', hop:'🎹 piano jump hits 1–7 (shared)', dancer:'🎤 phase 1: A B C D E G, looping. Phase 2 and the sole-up pose: 09-dancer once', sky:'🎹 sky chord glide (plays once when feet to sky is detected)', raise:'🎹 side raise chords: F G Am C'}[key];
+  const piano = {walk:'🎹 piano steps: C D E G A', side:'🎸 guitar side swings: G C G F', stomp:'🥁 drums: hi-hat kick snare kick …', spin:'🎹 piano spins: left ↓ / right ↑', jump:'🎹 piano jump hits 1–7 (shared)', hop:'🎹 piano jump hits 1–7 (shared)', dancer:'🎤 phase 1: A B C D E G, looping. Phase 2 and the sole-up pose: 09-dancer once', sky:'🎹 sky chord glide (plays once when feet to sky is detected)', raise:'🎹 side raise chords: F G Am C, each one finishes before the next'}[key];
   if (piano){
     el.classList.add('filled'); file.classList.remove('empty');
     file.textContent = piano;
