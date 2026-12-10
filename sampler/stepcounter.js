@@ -1005,8 +1005,9 @@
       this._run(this._now());
     }
     // The other shoe has to be planted over the 0.6 s before the hit and on the packets at
-    // the hit. Then the stomp waits jumpPairMs (0.15 s): if the other shoe lands too (landG
-    // or more) in that time, both feet came down together, which is a jump, not a stomp.
+    // the hit. The stomp fires on that packet, so the sound starts with the impact.
+    // The next jumpPairMs (0.15 s) only takes it back: if the other shoe lands too (landG
+    // or more), both feet came down together, which is a jump, not a stomp.
     // In Vinay's and Liz's stomps the planted shoe stays at 1.0-1.2 g over that time.
     _liveStomp(foot, s) {
       const T = this.T, g = s.g || 0, t = s.t;
@@ -1016,7 +1017,7 @@
       if (prev) {
         if (t - prev.t <= 80 && g > prev.g) {
           prev.g = g;
-          if (prev.e) { prev.e.g = g; prev.e.why = this._stompWhy(g, prev.o); }
+          if (prev.e && !prev.e.dropped) { prev.e.g = g; prev.e.why = this._stompWhy(g, prev.o); }
         }
         return;
       }
@@ -1026,26 +1027,41 @@
       if (otherLanding(w.spike) || otherLanding(w.landing)) return;
       const o = this._plantedAt(foot, t);
       if (!o) return;
-      this.stompAt.push({ foot, t, g, e: null, o });
+      const h = { foot, t, g, e: null, o };
+      this.stompAt.push(h);
       while (this.stompAt.length && this.stompAt[0].t < t - 5000) this.stompAt.shift();
+      h.e = this._emit('stomp', h.foot, h.t, h.g, this._stompWhy(h.g, h.o));
     }
     _stompWhy(g, o) {
       return `${g.toFixed(1)} g while the other shoe stayed planted (${Math.round(o.flip)}° off its resting angle, ${Math.round(o.gyro)} °/s, hit ${o.hit.toFixed(1)} g)`;
     }
-    // Decide the stomps that have waited jumpPairMs: fire them, or drop them when the other
-    // shoe landed too or a jump took that landing.
+    // The stomp already fired on the impact. Once jumpPairMs has passed, take it back if
+    // the other shoe landed too or a jump took that landing.
     _settleStomps(now) {
       const T = this.T;
       for (let i = this.stompAt.length - 1; i >= 0; i--) {
         const h = this.stompAt[i];
-        if (h.e || now - h.t < T.jumpPairMs) continue;
+        if (h.e && h.e.dropped) { this.stompAt.splice(i, 1); continue; }
+        if (h.settled || now - h.t < T.jumpPairMs) continue;
+        h.settled = true;
         const other = h.foot === 'L' ? 'R' : 'L';
         const otherHit = this._window(other, h.t + 1, h.t + T.jumpPairMs).some(s => (s.g || 0) >= T.landG);
         const jumped = this.earlyJump && Math.abs(h.t - this.earlyJump.t) <= T.jumpPairMs;
-        if (otherHit || jumped) { this.stompAt.splice(i, 1); continue; }
-        h.e = this._emit('stomp', h.foot, h.t, h.g, this._stompWhy(h.g, h.o));
-        for (const st of this.seen) this._claimStomp(st);
+        if (!(otherHit || jumped)) continue;
+        this._retractStomp(h);
+        this.stompAt.splice(i, 1);
       }
+    }
+    // A stomp that already sounded is not kept when the other foot lands too.
+    _retractStomp(h) {
+      if (!h.e || h.e.dropped) return;
+      h.e.dropped = true;
+      const k = this.events.indexOf(h.e);
+      if (k >= 0) this.events.splice(k, 1);
+      for (const st of this.seen) {
+        if (st.move === 'stomp' && st.foot === h.foot && st.t >= h.t - 800 && st.t <= h.t + 300) delete st.move;
+      }
+      this.onEvent(h.e);
     }
     // Planted from 0.6 s before the hit through the hit itself. The latest packets have to
     // be planted too: a 0.6 s average can hide the other shoe already leaving, which is the
@@ -1065,7 +1081,7 @@
     _claimStomp(st) {
       if (!st || st.move === 'jump') return;
       for (const h of this.stompAt) {
-        if (!h.e) continue;   // still waiting to see if the other foot lands too
+        if (!h.e || h.e.dropped) continue;
         if (st.foot === h.foot && st.t >= h.t - 800 && st.t <= h.t + 300) { st.move = 'stomp'; return; }
       }
     }
@@ -1075,8 +1091,9 @@
       for (let i = this.events.length - 1; i >= 0; i--) {
         const e = this.events[i];
         if (e.kind === 'stomp' && Math.abs(e.t - t) <= T.jumpPairMs) {
-          e.dropped = true;
-          this.events.splice(i, 1);
+          const h = this.stompAt.find(x => x.e === e);
+          if (h) this._retractStomp(h);
+          else { e.dropped = true; this.events.splice(i, 1); }
         }
       }
     }
